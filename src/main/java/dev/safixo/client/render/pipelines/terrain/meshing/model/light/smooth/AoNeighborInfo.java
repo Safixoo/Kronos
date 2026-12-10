@@ -1,15 +1,17 @@
 package dev.safixo.client.render.pipelines.terrain.meshing.model.light.smooth;
 
+import dev.safixo.client.render.pipelines.terrain.meshing.data.Quad;
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.MeshDirection;
+import org.joml.Vector3i;
 
 /**
  * The neighbor information for each face of a block, used when performing smooth lighting in order to calculate
  * the occlusion of each corner.
  */
 enum AoNeighborInfo {
-    DOWN(new int[] { Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH }, 0.5F) {
+    DOWN(Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH, 0.5F) {
         @Override
         public void calculateCornerWeights(float x, float y, float z, float[] out) {
             final float u = MathExt.clamp(z, 0.0f, 1.0f);
@@ -38,8 +40,13 @@ enum AoNeighborInfo {
         public float getDepth(float x, float y, float z) {
             return MathExt.clamp(y, 0.0F, 1.0F);
         }
+
+		@Override
+		public float getDepth(Quad quad, Vector3i pos, int index) {
+			return MathExt.clamp(quad.getBlockRelY(pos.y, index), 0.0F, 1.0F);
+		}
     },
-    UP(new int[] { Direction.EAST, Direction.WEST, Direction.NORTH, Direction.SOUTH }, 1.0F) {
+    UP(Direction.EAST, Direction.WEST, Direction.NORTH, Direction.SOUTH, 1.0F) {
         @Override
         public void calculateCornerWeights(float x, float y, float z, float[] out) {
             final float u = MathExt.clamp(z, 0.0f, 1.0f);
@@ -68,8 +75,13 @@ enum AoNeighborInfo {
         public float getDepth(float x, float y, float z) {
             return 1.0f - MathExt.clamp(y, 0.0F, 1.0F);
         }
+
+		@Override
+		public float getDepth(Quad quad, Vector3i pos, int index) {
+			return 1.0F - MathExt.clamp(quad.getBlockRelY(pos.y, index), 0.0F, 1.0F);
+		}
     },
-    NORTH(new int[] { Direction.UP, Direction.DOWN, Direction.EAST, Direction.WEST }, 0.8F) {
+    NORTH(Direction.UP, Direction.DOWN, Direction.EAST, Direction.WEST, 0.8F) {
         @Override
         public void calculateCornerWeights(float x, float y, float z, float[] out) {
             final float u = MathExt.clamp(1.0f - x, 0.0f, 1.0f);
@@ -98,8 +110,13 @@ enum AoNeighborInfo {
         public float getDepth(float x, float y, float z) {
             return MathExt.clamp(z, 0.0F, 1.0F);
         }
+
+		@Override
+		public float getDepth(Quad quad, Vector3i pos, int index) {
+			return MathExt.clamp(quad.getBlockRelZ(pos.z, index), 0.0F, 1.0F);
+		}
     },
-    SOUTH(new int[] { Direction.WEST, Direction.EAST, Direction.DOWN, Direction.UP }, 0.8F) {
+    SOUTH(Direction.WEST, Direction.EAST, Direction.DOWN, Direction.UP, 0.8F) {
         @Override
         public void calculateCornerWeights(float x, float y, float z, float[] out) {
             final float u = MathExt.clamp(y, 0.0f, 1.0f);
@@ -128,8 +145,13 @@ enum AoNeighborInfo {
         public float getDepth(float x, float y, float z) {
             return 1.0f - MathExt.clamp(z, 0.0F, 1.0F);
         }
+
+		@Override
+		public float getDepth(Quad quad, Vector3i pos, int index) {
+			return 1.0F - MathExt.clamp(quad.getBlockRelZ(pos.z, index), 0.0F, 1.0F);
+		}
     },
-    WEST(new int[] { Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH }, 0.6F) {
+    WEST(Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH, 0.6F) {
         @Override
         public void calculateCornerWeights(float x, float y, float z, float[] out) {
             final float u = MathExt.clamp(z, 0.0f, 1.0f);
@@ -158,8 +180,13 @@ enum AoNeighborInfo {
         public float getDepth(float x, float y, float z) {
             return MathExt.clamp(x, 0.0F, 1.0F);
         }
+
+		@Override
+		public float getDepth(Quad quad, Vector3i pos, int index) {
+			return MathExt.clamp(quad.getBlockRelX(pos.x, index), 0.0F, 1.0F);
+		}
     },
-    EAST(new int[] { Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH }, 0.6F) {
+    EAST(Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, 0.6F) {
         @Override
         public void calculateCornerWeights(float x, float y, float z, float[] out) {
             final float u = MathExt.clamp(z, 0.0f, 1.0f);
@@ -188,13 +215,19 @@ enum AoNeighborInfo {
         public float getDepth(float x, float y, float z) {
             return 1.0f - MathExt.clamp(x, 0.0F, 1.0F);
         }
+
+		@Override
+		public float getDepth(Quad quad, Vector3i pos, int index) {
+			return 1.0F - MathExt.clamp(quad.getBlockRelX(pos.x, index), 0.0F, 1.0F);
+		}
     };
 
-    /**
-     * The direction of each corner block from this face, which can be retrieved by offsetting the position of the origin
-     * block by the direction vector.
-     */
-    public final int[] faces;
+	/**
+	 * The direction of each corner block from this face, which can be retrieved by offsetting the position of the origin
+	 * block by the direction vector.
+	 */
+	public final int f0x, f0y, f0z;
+	public final int f2x, f2y, f2z;
 
     /**
      * The constant brightness modifier for this face. This data exists to emulate the results of the OpenGL lighting
@@ -202,10 +235,17 @@ enum AoNeighborInfo {
      */
     public final float strength;
 
-    AoNeighborInfo(int[] directions, float strength) {
-        this.faces = directions;
-        this.strength = strength;
-    }
+	AoNeighborInfo(int face0, int face1, int face2, int face3, float strength) {
+		this.f0x = Direction.x(face0);
+		this.f0y = Direction.y(face0);
+		this.f0z = Direction.z(face0);
+
+		this.f2x = Direction.x(face2);
+		this.f2y = Direction.y(face2);
+		this.f2z = Direction.z(face2);
+
+		this.strength = strength;
+	}
 
     /**
      * Calculates how much each corner contributes to the final "darkening" of the vertex at the specified position. The
@@ -219,7 +259,7 @@ enum AoNeighborInfo {
     public abstract void calculateCornerWeights(float x, float y, float z, float[] out);
 
     /**
-     * Maps the light map and occlusion value arrays {@param lm0} and {@param ao0} from {@link AoFaceData} to the
+     * Maps the light map and occlusion value arrays {@param lm0} and {@param ao0} from {@link AoFacesData} to the
      * correct corners for this facing.
      *
      * @param lm0 The input light map texture coordinates array
@@ -239,6 +279,8 @@ enum AoNeighborInfo {
      * @return The depth of the vertex into this face
      */
     public abstract float getDepth(float x, float y, float z);
+
+    public abstract float getDepth(Quad quad, Vector3i pos, int index);
 
     private static final AoNeighborInfo[] VALUES = AoNeighborInfo.values();
 

@@ -6,10 +6,9 @@ import dev.safixo.client.render.pipelines.terrain.meshing.model.ModelColorizer;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.LightPipeline;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.data.QuadLightData;
 import dev.safixo.client.render.pipelines.terrain.sorting.BSPWriter;
-import dev.safixo.client.util.ColorBGRManager;
+import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.MeshDirection;
 import net.minecraft.block.Block;
-import net.minecraft.client.Minecraft;
 import org.joml.Vector3i;
 
 public class TerrainQuadInterceptor implements IQuadReceiver {
@@ -46,8 +45,8 @@ public class TerrainQuadInterceptor implements IQuadReceiver {
 		this.pos = pos;
 
 		int blockColor = this.colorizer.getColor(this.cache, pos.x, pos.y, pos.z, block);
-		this.blockId = this.cache.getBlockId(pos.x, pos.y, pos.z);
-		this.blockColor = ColorBGRManager.rgbToBgr(blockColor);
+		this.blockId = block.blockID;
+		this.blockColor = ColorBGR8.rgbToBgr(blockColor) & 0xFFFFFF;
 	}
 
 	public void setWriters(VertexWriter[] solidWriters, VertexWriter translucentWriter) {
@@ -60,17 +59,19 @@ public class TerrainQuadInterceptor implements IQuadReceiver {
 		boolean shade = false;
 
 		for (int i = 0; i < 4; i++) {
-			if (quad.getColor(i) != 0xFFFFFFFF) {
+			int color = quad.getColor(i) & 0xFFFFFF;
+
+			if (color != this.blockColor) {
 				shade = true;
 				break;
 			}
 		}
 
-		this.pipeline.calculate(quad, this.pos, this.out, quad.getNormalEnum(), shade);
+		this.pipeline.calculate(Block.blocksList[this.blockId], quad, this.pos, this.out, quad.getNormalEnum(), shade);
 
 		for (int i = 0; i < 4; i++) {
 			quad.setLight(i, this.out.lm[i]);
-			quad.setColor(i, ColorBGRManager.multiplyColor(this.blockColor, this.out.br[i]));
+			quad.setColor(i, ColorBGR8.mulColor(this.blockColor, this.out.br[i]));
 		}
 
 		// If the quad normal is aligned, reassign the quad to a different vertex writer for block-face culling purposes.
@@ -80,7 +81,11 @@ public class TerrainQuadInterceptor implements IQuadReceiver {
 			int stride = DefaultVertexFormats.TERRAIN_FORMAT.getStride();
 			writer.ensureCapacity(stride * 4);
 
-			writer.writeQuad(quad);
+			float[] br = this.out.br;
+			boolean flip = br[0] > br[3] || br[2] > br[1];
+
+			DefaultVertexFormats.TERRAIN_FORMAT.writeQuad(quad, flip, writer.ptr + writer.offset);
+			writer.offset += stride * 4;
 			writer.vertices += 4;
 			return 0;
 		}

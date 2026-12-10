@@ -2,6 +2,7 @@ package dev.safixo.client.render.pipelines.terrain.meshing.model.light;
 
 import dev.safixo.client.render.pipelines.terrain.meshing.data.Quad;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.data.QuadLightData;
+import net.minecraft.block.Block;
 import net.minecraft.world.IBlockAccess;
 import org.joml.Vector3i;
 
@@ -18,5 +19,5 @@ public interface LightPipeline {
      * @param side The light face of the quad
      * @param shade True if the block is shaded by ambient occlusion
      */
-    void calculate(Quad quad, Vector3i pos, QuadLightData out, int side, boolean shade);
+    void calculate(Block block, Quad quad, Vector3i pos, QuadLightData out, int side, boolean shade);
 }

@@ -8,8 +8,12 @@ import dev.safixo.client.render.pipelines.terrain.meshing.model.light.data.QuadL
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.MeshDirection;
+import dev.safixo.client.util.data.PrimitivesFlags;
+import net.minecraft.block.Block;
 import org.joml.Vector3f;
 import org.joml.Vector3i;
+
+import java.util.Arrays;
 
 /**
  * A light pipeline which produces smooth interpolated lighting and ambient occlusion for model quads. This
@@ -45,7 +49,7 @@ public class SmoothLightPipeline implements LightPipeline {
     /**
      * The cached face data for each side of a block, both inset and outset.
      */
-    private final AoFaceData[] cachedFaceData = new AoFaceData[6 * 2];
+    private final AoFacesData facesData = new AoFacesData();
 
     /**
      * The position at which the cached face data was taken at.
@@ -59,45 +63,49 @@ public class SmoothLightPipeline implements LightPipeline {
 
     public SmoothLightPipeline(LightDataAccess cache) {
         this.lightCache = cache;
-
-        for (int i = 0; i < this.cachedFaceData.length; i++) {
-            this.cachedFaceData[i] = new AoFaceData();
-        }
     }
 
     @Override
-    public void calculate(Quad quad, Vector3i pos, QuadLightData out, int side, boolean shade) {
-        this.updateCachedData(MathExt.asLong(pos.x, pos.y, pos.z));
+    public void calculate(Block block, Quad quad, Vector3i pos, QuadLightData out, int side, boolean shade) {
+		this.updateCachedData(MathExt.asLong(pos.x, pos.y, pos.z));
 
+		this.lightCache.setCurrentBlock(block);
+
+		boolean fullBlock = PrimitivesFlags.isFullBlock(block.blockID);
 		AoNeighborInfo neighborInfo = AoNeighborInfo.get(side);
 
-		boolean aligned = this.isAligned(neighborInfo, quad, pos);
-
-        if (side != MeshDirection.GENERIC && aligned) {
-			if (LightDataAccess.unpackFO(this.lightCache.get(pos))) {
-				this.applyAlignedFullFace(pos, side, out, shade);
+        if (side != MeshDirection.GENERIC && (fullBlock || this.isAligned(neighborInfo, quad, pos))) {
+			if (fullBlock) {
+				this.applyAlignedFullFace(pos, side, out);
 			} else {
-				this.applyAlignedPartialFace(neighborInfo, quad, pos, side, out, shade);
+				this.applyAlignedPartialFace(neighborInfo, quad, pos, side, out);
 			}
         } else if (side != MeshDirection.GENERIC) {
-            this.applyParallelFace(neighborInfo, quad, pos, side, out, shade);
+            this.applyParallelFace(neighborInfo, quad, pos, side, out);
         } else {
-            this.applyNonParallelFace(neighborInfo, quad, pos, MeshDirection.YP, out, shade);
+			// usually newer Minecraft versions use this for light faces I think (??)
+			int lightFace = MeshDirection.YP;
+            this.applyNonParallelFace(neighborInfo, quad, pos, lightFace, out);
         }
 
-		if (LightDataAccess.unpackEM(this.lightCache.get(pos))) {
+		this.applyBlockLight(block, out);
+		this.applySidedBrightness(out, side, shade);
+    }
+
+	private void applyBlockLight(Block block, QuadLightData out) {
+		int blockLight = Block.lightValue[block.blockID] << 4;
+
+		if (blockLight != 0) {
 			for (int i = 0; i < 4; i++) {
+				int lm = out.lm[i];
+				out.lm[i] = lm & 0x00F0_0000 | Math.max(blockLight, lm & 0xF0);
 				out.br[i] = 1.0f;
 			}
 		}
-    }
+	}
 
 	private boolean isAligned(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos) {
-		float cx = getBlockRelX(quad, pos, 0);
-		float cy = getBlockRelY(quad, pos, 0);
-		float cz = getBlockRelZ(quad, pos, 0);
-
-		return MathExt.equals(0.0F, neighborInfo.getDepth(cx, cy, cz));
+		return equals(0.0F, neighborInfo.getDepth(quad, pos, 0)) && equals(0.0F, neighborInfo.getDepth(quad, pos, 2));
 	}
 
     /**
@@ -106,25 +114,25 @@ public class SmoothLightPipeline implements LightPipeline {
      * have two contributing sides.
      * Flags: IS_ALIGNED, !IS_PARTIAL
      */
-    private void applyAlignedFullFace(Vector3i pos, int dir, QuadLightData out, boolean shade) {
-        AoFaceData faceData = this.getCachedFaceData(pos, dir, true, shade);
+    private void applyAlignedFullFace(Vector3i pos, int dir, QuadLightData out) {
+        int faceData = this.getCachedFaceData(pos, dir, true);
 
-		out.lm[0] = faceData.lm[0];
-		out.lm[1] = faceData.lm[1];
-		out.lm[2] = faceData.lm[2];
-		out.lm[3] = faceData.lm[3];
+		out.lm[0] = this.facesData.lm[faceData + 0];
+		out.lm[1] = this.facesData.lm[faceData + 1];
+		out.lm[2] = this.facesData.lm[faceData + 2];
+		out.lm[3] = this.facesData.lm[faceData + 3];
 
-		out.br[0] = faceData.ao[0];
-		out.br[1] = faceData.ao[1];
-		out.br[2] = faceData.ao[2];
-		out.br[3] = faceData.ao[3];
+		out.br[0] = this.facesData.ao[faceData + 0];
+		out.br[1] = this.facesData.ao[faceData + 1];
+		out.br[2] = this.facesData.ao[faceData + 2];
+		out.br[3] = this.facesData.ao[faceData + 3];
     }
 
     /**
      * Calculates the light data for a grid-aligned quad that does not cover the entire block volume's face.
      * Flags: IS_ALIGNED, IS_PARTIAL
      */
-    private void applyAlignedPartialFace(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos, int dir, QuadLightData out, boolean shade) {
+    private void applyAlignedPartialFace(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos, int dir, QuadLightData out) {
         for (int i = 0; i < 4; i++) {
             // Clamp the vertex positions to the block's boundaries to prevent weird errors in lighting
             float cx = clamp(getBlockRelX(quad, pos, i));
@@ -133,7 +141,7 @@ public class SmoothLightPipeline implements LightPipeline {
 
             float[] weights = this.weights;
             neighborInfo.calculateCornerWeights(cx, cy, cz, weights);
-            this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, true, shade);
+            this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, true);
         }
     }
 
@@ -144,7 +152,7 @@ public class SmoothLightPipeline implements LightPipeline {
      * meaning the check for 0 will always return false.
      * Flags: !IS_ALIGNED, IS_PARALLEL
      */
-    private void applyParallelFace(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos, int dir, QuadLightData out, boolean shade) {
+    private void applyParallelFace(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos, int dir, QuadLightData out) {
         for (int i = 0; i < 4; i++) {
             // Clamp the vertex positions to the block's boundaries to prevent weird errors in lighting
 			float cx = clamp(getBlockRelX(quad, pos, i));
@@ -158,12 +166,12 @@ public class SmoothLightPipeline implements LightPipeline {
 
             // If the quad is approximately grid-aligned (not inset) to the other side of the block, avoid unnecessary
             // computation by treating it is as aligned
-            if (MathExt.equals(depth, 1.0F)) {
-                this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, false, shade);
+            if (equals(depth, 1.0F)) {
+                this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, false);
             } else {
                 // Blend the occlusion factor between the blocks directly beside this face and the blocks above it
                 // based on how inset the face is. This fixes a few issues with blocks such as farmland and paths.
-                this.applyInsetPartialFaceVertex(pos, dir, depth, 1.0f - depth, weights, i, out, shade);
+                this.applyInsetPartialFaceVertex(pos, dir, depth, 1.0f - depth, weights, i, out);
             }
         }
     }
@@ -171,7 +179,7 @@ public class SmoothLightPipeline implements LightPipeline {
     /**
      * Flags: !IS_ALIGNED, !IS_PARALLEL
      */
-    private void applyNonParallelFace(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos, int dir, QuadLightData out, boolean shade) {
+    private void applyNonParallelFace(AoNeighborInfo neighborInfo, Quad quad, Vector3i pos, int dir, QuadLightData out) {
         for (int i = 0; i < 4; i++) {
             // Clamp the vertex positions to the block's boundaries to prevent weird errors in lighting
 			float cx = clamp(getBlockRelX(quad, pos, i));
@@ -184,50 +192,37 @@ public class SmoothLightPipeline implements LightPipeline {
             float depth = neighborInfo.getDepth(cx, cy, cz);
 
             // If the quad is approximately grid-aligned (not inset), avoid unnecessary computation by treating it is as aligned
-            if (MathExt.equals(depth, 0.0F)) {
-                this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, true, shade);
-            } else if (MathExt.equals(depth, 1.0F)) {
-                this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, false, shade);
+            if (equals(depth, 0.0F)) {
+                this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, true);
+            } else if (equals(depth, 1.0F)) {
+                this.applyAlignedPartialFaceVertex(pos, dir, weights, i, out, false);
             } else {
                 // Blend the occlusion factor between the blocks directly beside this face and the blocks above it
                 // based on how inset the face is. This fixes a few issues with blocks such as farmland and paths.
-                this.applyInsetPartialFaceVertex(pos, dir, depth, 1.0f - depth, weights, i, out, shade);
+                this.applyInsetPartialFaceVertex(pos, dir, depth, 1.0f - depth, weights, i, out);
             }
         }
     }
 
-    private void applyAlignedPartialFaceVertex(Vector3i pos, int dir, float[] w, int i, QuadLightData out, boolean offset, boolean shade) {
-        AoFaceData faceData = this.getCachedFaceData(pos, dir, offset, shade);
+    private void applyAlignedPartialFaceVertex(Vector3i pos, int dir, float[] w, int i, QuadLightData out, boolean offset) {
+        int faceIndex = this.getCachedFaceData(pos, dir, offset);
 
-        if (!faceData.hasUnpackedLightData()) {
-            faceData.unpackLightData();
-        }
-
-        float sl = faceData.getBlendedSkyLight(w);
-        float bl = faceData.getBlendedBlockLight(w);
-        float ao = faceData.getBlendedShade(w);
+		float ao = this.facesData.getBlendedShade(w, faceIndex);
+		float sl = this.facesData.getBlendedSkyLight(w, faceIndex);
+		float bl = this.facesData.getBlendedBlockLight(w, faceIndex);
 
         out.br[i] = ao;
         out.lm[i] = getLightMapCoord(sl, bl);
     }
 
-    private void applyInsetPartialFaceVertex(Vector3i pos, int dir, float n1d, float n2d, float[] w, int i, QuadLightData out, boolean shade) {
-        AoFaceData n1 = this.getCachedFaceData(pos, dir, false, shade);
-
-        if (!n1.hasUnpackedLightData()) {
-            n1.unpackLightData();
-        }
-
-        AoFaceData n2 = this.getCachedFaceData(pos, dir, true, shade);
-
-        if (!n2.hasUnpackedLightData()) {
-            n2.unpackLightData();
-        }
+    private void applyInsetPartialFaceVertex(Vector3i pos, int dir, float n1d, float n2d, float[] w, int i, QuadLightData out) {
+        int n1 = this.getCachedFaceData(pos, dir, false);
+		int n2 = this.getCachedFaceData(pos, dir, true);
 
         // Blend between the direct neighbors and above based on the passed weights
-        float ao = (n1.getBlendedShade(w) * n1d) + (n2.getBlendedShade(w) * n2d);
-        float sl = (n1.getBlendedSkyLight(w) * n1d) + (n2.getBlendedSkyLight(w) * n2d);
-        float bl = (n1.getBlendedBlockLight(w) * n1d) + (n2.getBlendedBlockLight(w) * n2d);
+        float ao = (this.facesData.getBlendedShade(w, n1) * n1d) + (this.facesData.getBlendedShade(w, n2) * n2d);
+		float sl = (this.facesData.getBlendedSkyLight(w, n1) * n1d) + (this.facesData.getBlendedSkyLight(w, n2) * n2d);
+		float bl = (this.facesData.getBlendedBlockLight(w, n1) * n1d) + (this.facesData.getBlendedBlockLight(w, n2) * n2d);
 
         out.br[i] = ao;
         out.lm[i] = getLightMapCoord(sl, bl);
@@ -235,141 +230,55 @@ public class SmoothLightPipeline implements LightPipeline {
 
     /** used exclusively in irregular face to avoid new heap allocations each call. */
     private final Vector3f vertexNormal = new Vector3f();
-    private final AoFaceData tmpFace = new AoFaceData();
+    private final AoFacesData tmpFace = new AoFacesData();
 
-    private AoFaceData gatherInsetFace(Quad quad, Vector3i blockPos, int vertexIndex, int lightFace, boolean shade) {
+    private int gatherInsetFace(Quad quad, Vector3i blockPos, int vertexIndex, int lightFace, boolean shade) {
 		float cx = getBlockRelX(quad, blockPos, vertexIndex);
 		float cy = getBlockRelY(quad, blockPos, vertexIndex);
 		float cz = getBlockRelZ(quad, blockPos, vertexIndex);
 
         final float w1 = AoNeighborInfo.get(lightFace).getDepth(cx, cy, cz);
 
-        if (MathExt.equals(w1, 0)) {
-            return getCachedFaceData(blockPos, lightFace, true, shade);
-        } else if (MathExt.equals(w1, 1)) {
-            return getCachedFaceData(blockPos, lightFace, false, shade);
+        if (equals(w1, 0)) {
+            return this.getCachedFaceData(blockPos, lightFace, true);
+        } else if (equals(w1, 1)) {
+            return this.getCachedFaceData(blockPos, lightFace, false);
         } else {
-            this.tmpFace.reset();
-            final float w0 = 1 - w1;
-            return AoFaceData.weightedMean(getCachedFaceData(blockPos, lightFace, true, shade), w0, getCachedFaceData(blockPos, lightFace, false, shade), w1, tmpFace);
-        }
+			final float w0 = 1 - w1;
+			return AoFacesData.weightedMean(this.tmpFace, this.facesData, this.getCachedFaceData(blockPos, lightFace, true), w0, this.getCachedFaceData(blockPos, lightFace, false), w1, 0);
+		}
     }
 
-    /**
-     * Calculates the light data for a quad that does not follow any grid and is not parallel to it's light face.
-     * Flags: !IS_ALIGNED, !IS_PARTIAL, !IS_FULL
-     */
-    private void applyIrregularFace(Vector3i blockPos, Quad quad, QuadLightData out, boolean shade) {
-        final float[] w = this.weights;
-        final float[] aoResult = out.br;
-        final int[] lightResult = out.lm;
-
-        for (int i = 0; i < 4; i++) {
-            Vector3f normal = MathExt.unpackNormal(quad.getNormalVector(), this.vertexNormal);
-
-            float ao = 0, sky = 0, block = 0, maxAo = 0;
-            float maxSky = 0, maxBlock = 0;
-
-            final float x = normal.x();
-
-			float cx = getBlockRelX(quad, blockPos, i);
-			float cy = getBlockRelY(quad, blockPos, i);
-			float cz = getBlockRelZ(quad, blockPos, i);
-
-            if (!MathExt.equals(0f, x)) {
-				int face = x > 0 ? Direction.EAST : Direction.WEST;
-				AoFaceData fd = this.gatherInsetFace(quad, blockPos, i, face, shade);
-                AoNeighborInfo.get(face).calculateCornerWeights(cx, cy, cz, w);
-                 float n = x * x;
-				float a = fd.getBlendedShade(w);
-				float s = fd.getBlendedSkyLight(w);
-				float b = fd.getBlendedBlockLight(w);
-                ao += n * a;
-                sky += n * s;
-                block += n * b;
-                maxAo = a;
-                maxSky = s;
-                maxBlock = b;
-            }
-
-            final float y = normal.y();
-
-            if (!MathExt.equals(0f, y)) {
-				int face = y > 0 ? Direction.UP : Direction.DOWN;
-				AoFaceData fd = this.gatherInsetFace(quad, blockPos, i, face, shade);
-                AoNeighborInfo.get(face).calculateCornerWeights(cx, cy, cz, w);
-				float n = y * y;
-				float a = fd.getBlendedShade(w);
-				float s = fd.getBlendedSkyLight(w);
-				float b = fd.getBlendedBlockLight(w);
-                ao += n * a;
-                sky += n * s;
-                block += n * b;
-                maxAo = Math.max(maxAo, a);
-                maxSky = Math.max(maxSky, s);
-                maxBlock = Math.max(maxBlock, b);
-            }
-
-            final float z = normal.z();
-
-            if (!MathExt.equals(0f, z)) {
-                final int face = z > 0 ? Direction.SOUTH : Direction.NORTH;
-                final AoFaceData fd = this.gatherInsetFace(quad, blockPos, i, face, shade);
-                AoNeighborInfo.get(face).calculateCornerWeights(cx, cy, cz, w);
-				float n = z * z;
-                float a = fd.getBlendedShade(w);
-                final float s = fd.getBlendedSkyLight(w);
-                final float b = fd.getBlendedBlockLight(w);
-                ao += n * a;
-                sky += n * s;
-                block += n * b;
-                maxAo = Math.max(maxAo, a);
-                maxSky = Math.max(maxSky, s);
-                maxBlock = Math.max(maxBlock, b);
-            }
-
-            aoResult[i] = (ao + maxAo) * 0.5f;
-            lightResult[i] = (((int) ((sky + maxSky) * 0.5f) & 0xF0) << 16) | ((int) ((block + maxBlock) * 0.5f) & 0xF0);
-        }
-    }
-
-    private void applySidedBrightness(AoFaceData out, int face, boolean shade) {
-		if (!shade) {
+    private void applySidedBrightness(QuadLightData out, int face, boolean shade) {
+		if (!shade || face == MeshDirection.GENERIC) {
 			return;
 		}
 
         float brightness = VoxelMesher.SIDE_LIGHT_MULTIPLIER[face];
-        float[] ao = out.ao;
+        float[] ao = out.br;
 
-        for (int i = 0; i < ao.length; i++) {
-            ao[i] *= brightness;
-        }
+		ao[0] *= brightness;
+		ao[1] *= brightness;
+		ao[2] *= brightness;
+		ao[3] *= brightness;
     }
 
     /**
      * Returns the cached data for a given facing or calculates it if it hasn't been cached.
      */
-    private AoFaceData getCachedFaceData(Vector3i pos, int face, boolean offset, boolean shade) {
-        AoFaceData data = this.cachedFaceData[offset ? face : face + 6];
+	private int getCachedFaceData(Vector3i pos, int face, boolean offset) {
+		int index = offset ? face : face + 6;
 
-        if (!data.hasLightData()) {
-            data.initLightData(this.lightCache, pos, face, offset);
+		if (!this.facesData.hasLightData(index)) {
+			this.facesData.initLightData(this.lightCache, pos, face, offset, index);
+		}
 
-			this.applySidedBrightness(data, face, shade);
-
-            data.unpackLightData();
-        }
-
-        return data;
-    }
+		return index;
+	}
 
     private void updateCachedData(long key) {
         if (this.cachedPos != key) {
-            for (AoFaceData data : this.cachedFaceData) {
-                data.reset();
-            }
-
-            this.cachedPos = key;
+            this.facesData.reset();
         }
     }
 
@@ -414,4 +323,11 @@ public class SmoothLightPipeline implements LightPipeline {
         return (((int) sl & 0xFF) << 16) | ((int) bl & 0xFF);
     }
 
+	private static int getLightMapCoord(double lm) {
+		return (int) lm & 0x00FF_00FF;
+	}
+
+	private static boolean equals(float a, float b) {
+		return Math.abs(a - b) < (1.0f / 256.0f);
+	}
 }

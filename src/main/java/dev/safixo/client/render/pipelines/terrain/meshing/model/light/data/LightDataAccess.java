@@ -1,5 +1,6 @@
 package dev.safixo.client.render.pipelines.terrain.meshing.model.light.data;
 
+import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.data.PrimitivesFlags;
@@ -27,7 +28,10 @@ import org.joml.Vector3i;
  * You can use the various static pack/unpack methods to extract these values in a usable format.
  */
 public abstract class LightDataAccess {
-    protected IBlockAccess level;
+	private static final boolean USE_NEIGHBOR_LIGHTING = true;
+
+    protected SectionCache level;
+	protected Block block;
 
     public int get(int x, int y, int z, int d1, int d2) {
         return this.get(x + Direction.x(d1) + Direction.x(d2),
@@ -49,11 +53,8 @@ public abstract class LightDataAccess {
         return this.get(pos.x, pos.y, pos.z);
     }
 
-	private static boolean testFullBlock(Block block) {
-		return
-			block.getBlockBoundsMinX() <= 0.001F && block.getBlockBoundsMaxX() >= 0.999F &&
-			block.getBlockBoundsMinY() <= 0.001F && block.getBlockBoundsMaxY() >= 0.999F &&
-			block.getBlockBoundsMinZ() <= 0.001F && block.getBlockBoundsMaxZ() >= 0.999F;
+	public void setCurrentBlock(Block block) {
+		this.block = block;
 	}
 
     /**
@@ -66,85 +67,109 @@ public abstract class LightDataAccess {
         IBlockAccess level = this.level;
 
         int blockId = level.getBlockId(x, y, z);
-		Block block = Block.blocksList[blockId];
 
-		boolean fo = PrimitivesFlags.SOLID[blockId];
-		boolean op = PrimitivesFlags.NORMAL_BLOCK[blockId];
+		boolean fo = PrimitivesFlags.isFullBlock(blockId);
+		boolean op = PrimitivesFlags.isLightSolid(blockId);
 
         int lu = Block.lightValue[blockId];
 		boolean em = lu != 0;
 
-        int bl = lu;
-        int sl = 0;
+        int light = MathExt.getLightmapCoord(0, lu);
+
 		if (!fo) {
-			int light = level.getLightBrightnessForSkyBlocks(x, y, z, lu);
-			bl = Math.max(bl, MathExt.getBlocklight(light));
-			sl = MathExt.getSkylight(light);
+			light = this.getCorrectedLighting(blockId, x, y, z, lu);
 		}
 
-		// FIX: Do not apply AO from blocks that emit light
         float ao;
-        if (lu == 0 && block != null) {
-            ao = block.getAmbientOcclusionLightValue(level, x, y, z);
+        if (PrimitivesFlags.hasDefaultAmbient(this.block.blockID)) {
+            ao = op ? 0.2F : 1.0F;
         } else {
-            ao = 1.0f;
-        }
+			ao = this.block.getAmbientOcclusionLightValue(level, x, y, z);
+		}
 
-        return packFO(fo) | packOP(op) | packEM(em) | packAO(ao) | packSL(sl) | packBL(bl);
+        return packFO(fo) | packOP(op) | packEM(em) | packAO(ao) | packSBL(light);
     }
 
-    public static int packBL(int blockLight) {
-        return blockLight & 0xF;
-    }
+	public int getCorrectedLighting(int blockId, int x, int y, int z, int lu) {
+		if (USE_NEIGHBOR_LIGHTING && Block.useNeighborBrightness[blockId]) {
+			return this.getAllNeighborLights(x, y, z, lu);
+		}
 
-    public static int unpackBL(int word) {
-        return word & 0xF;
-    }
+		return this.level.getLightBrightnessForSkyBlocks(x, y, z, lu);
+	}
 
-    public static int packSL(int skyLight) {
-        return (skyLight & 0xF) << 4;
-    }
+	// Someone should have realized that the lighting system was bums, and instead of trying to fix something
+	// as slow and sensible as that, they simply hacked a solution into the meshing light by simulating
+	// the light coming from all directions.
+	public int getAllNeighborLights(int x, int y, int z, int lu) {
+		int lXN = this.level.getLightBrightnessForSkyBlocks(x - 1, y, z, lu);
+		int lXP = this.level.getLightBrightnessForSkyBlocks(x + 1, y, z, lu);
+		int lZN = this.level.getLightBrightnessForSkyBlocks(x, y, z - 1, lu);
+		int lZP = this.level.getLightBrightnessForSkyBlocks(x, y, z + 1, lu);
+		int lYP = this.level.getLightBrightnessForSkyBlocks(x, y + 1, z, lu);
 
-    public static int unpackSL(int word) {
-        return (word >>> 4) & 0xF;
-    }
+		return Math.max(lXN, Math.max(lXP, Math.max(lZP, Math.max(lYP, lZN))));
+	}
 
-    public static int packAO(float ao) {
-        int aoi = (int) (ao * 4096.0f);
-        return (aoi & 0xFFFF) << 12;
-    }
+	public static int packSBL(int light) {
+		return light;
+	}
 
-    public static float unpackAO(int word) {
-        int aoi = (word >>> 12) & 0xFFFF;
-        return aoi * (1.0f / 4096.0f);
-    }
+	public static int packBL(int blockLight) {
+		return (blockLight & 0xF) << 4;
+	}
+
+	public static int unpackBL(int word) {
+		return (word >>> 4) & 0xF;
+	}
+
+	public static int packSL(int skyLight) {
+		return (skyLight & 0xF) << 20;
+	}
+
+	public static int unpackSL(int word) {
+		return (word >>> 20) & 0xF;
+	}
+
+	public static int unpackSBL(int word) {
+		return word & 0x00F0_00F0;
+	}
+
+	public static int packAO(float ao) {
+		int aoi = (int) (ao * 2048.0f);
+		return (aoi & 0xFFF) << 8;
+	}
+
+	public static float unpackUNormAO(int word) {
+		return word & 0xFFF00;
+	}
 
     public static int packEM(boolean emissive) {
         return (emissive ? 1 : 0) << 28;
     }
 
-    public static boolean unpackEM(int word) {
-        return ((word >>> 28) & 0b1) != 0;
-    }
+	public static boolean unpackEM(int word) {
+		return (word & (1 << 28)) != 0;
+	}
 
     public static int packOP(boolean opaque) {
         return (opaque ? 1 : 0) << 29;
     }
 
-    public static boolean unpackOP(int word) {
-        return ((word >>> 29) & 0b1) != 0;
-    }
+	public static boolean unpackOP(int word) {
+		return (word & (1 << 29)) != 0;
+	}
 
     public static int packFO(boolean opaque) {
         return (opaque ? 1 : 0) << 30;
     }
 
-    public static boolean unpackFO(int word) {
-        return ((word >>> 30) & 0b1) != 0;
-    }
+	public static boolean unpackFO(int word) {
+		return (word & (1 << 30)) != 0;
+	}
 
     public static int getLightmap(int word) {
-        return MathExt.getLightmapCoord(unpackSL(word), unpackBL(word));
+        return unpackSBL(word);
     }
 
     public static int getEmissiveLightmap(int word) {

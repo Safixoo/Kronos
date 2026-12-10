@@ -6,40 +6,82 @@ import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.ModelColorizer;
 import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockGrass;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.Icon;
 import dev.safixo.client.util.data.PrimitivesFlags;
-import dev.safixo.client.util.ColorBGRManager;
+import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.render.vertex.writers.TerrainFormat;
 import org.joml.Vector3i;
 
 import static dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache.makeBlockIndex;
+import static dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache.sectionIndex;
 import static dev.safixo.client.render.pipelines.terrain.meshing.model.ModelHelper.*;
 import static dev.safixo.client.util.Direction.*;
 
 public class VoxelMesher {
-	public static final ModelColorizer MODEL_COLORIZER = new ModelColorizer();
-	public static final int[] MAP_ID_TO_UV = new int[4 * 4];
-
+	public static final float[] SIDE_LIGHT_MULTIPLIER = new float[] { 0.5F, 1.0F, 0.8F, 0.8F, 0.6F, 0.6F };
 	public static final int[] SHADE_FULL_COLOR = new int[Direction.COUNT];
 	public static final int[] SHADE_FULL_FACTOR = new int[Direction.COUNT];
 
-	public static final int[] OVERLAY_UVS = new int[4];
-	protected static final int[] TEX_UVS = new int[4];
+	protected final ModelColorizer modelColorizer;
+	protected final int[] overlayUvs = new int[4];
+	protected final int[] texUvs = new int[4];
+	protected final int[] colors = new int[4];
 
-	public static Icon SIDE_GRASS_NON_OVERLAY = Block.grass.getIcon(5, 5);
-	public static final float[] SIDE_LIGHT_MULTIPLIER = new float[] { 0.5F, 1.0F, 0.8F, 0.8F, 0.6F, 0.6F };
+	protected boolean ambient;
+	protected boolean fancy;
 
-	protected static final int BLOCK_GRASS_ID = Block.grass.blockID;
-	protected static final Icon MISSING = ((TextureMap) Minecraft.getMinecraft().getTextureManager().getTexture(TextureMap.locationBlocksTexture)).getAtlasSprite("missingno");
+	protected Icon sideGrassNonOverlay;
+	protected Icon bottomGrass;
+	protected Icon missing;
 
-	public static void meshVoxel(SectionTask task, Block block, int x, int y, int z, boolean ambient, int drawSet, int blockId) {
+	public VoxelMesher(ModelColorizer modelColorizer) {
+		this.modelColorizer = modelColorizer;
+		this.reloadGameState();
+	}
+
+	protected void setupUvs(Icon tex) {
+		int minU = TerrainFormat.deNormalizeTexCoordinate(tex.getMinU());
+		int minV = TerrainFormat.deNormalizeTexCoordinate(tex.getMinV());
+		int maxU = TerrainFormat.deNormalizeTexCoordinate(tex.getMaxU());
+		int maxV = TerrainFormat.deNormalizeTexCoordinate(tex.getMaxV());
+
+		this.texUvs[0] = TerrainFormat.joinUv(minU, minV);
+		this.texUvs[1] = TerrainFormat.joinUv(minU, maxV);
+		this.texUvs[2] = TerrainFormat.joinUv(maxU, maxV);
+		this.texUvs[3] = TerrainFormat.joinUv(maxU, minV);
+	}
+
+	public void reloadGameState() {
+		Minecraft mc = Minecraft.getMinecraft();
+
+		this.missing = ((TextureMap) mc.getTextureManager().getTexture(TextureMap.locationBlocksTexture)).getAtlasSprite("missingno");
+		this.ambient = mc.gameSettings.ambientOcclusion > 0;
+		this.fancy = mc.gameSettings.fancyGraphics;
+
+		this.sideGrassNonOverlay = Block.grass.blockIcon;
+		this.bottomGrass = Block.dirt.blockIcon;
+		Icon sideOverlay = BlockGrass.getIconSideOverlay();
+
+		int minU = TerrainFormat.deNormalizeTexCoordinate(sideOverlay.getMinU());
+		int minV = TerrainFormat.deNormalizeTexCoordinate(sideOverlay.getMinV());
+		int maxU = TerrainFormat.deNormalizeTexCoordinate(sideOverlay.getMaxU());
+		int maxV = TerrainFormat.deNormalizeTexCoordinate(sideOverlay.getMaxV());
+
+		this.overlayUvs[0] = TerrainFormat.joinUv(minU, minV);
+		this.overlayUvs[1] = TerrainFormat.joinUv(minU, maxV);
+		this.overlayUvs[2] = TerrainFormat.joinUv(maxU, maxV);
+		this.overlayUvs[3] = TerrainFormat.joinUv(maxU, minV);
+	}
+
+	public void meshVoxel(SectionTask task, Block block, int x, int y, int z, int drawSet) {
 		SectionCache cache = task.cache;
 
-		if (!PrimitivesFlags.DIRECT_CULL[blockId]) {
+		if (!PrimitivesFlags.hasDefaultCulling(block.blockID)) {
 			drawSet |= block.shouldSideBeRendered(cache, x, y - 1, z, 0) ? 1 << DOWN : 0;
 			drawSet |= block.shouldSideBeRendered(cache, x, y + 1, z, 1) ? 1 << UP : 0;
 			drawSet |= block.shouldSideBeRendered(cache, x, y, z - 1, 2) ? 1 << NORTH : 0;
@@ -49,7 +91,7 @@ public class VoxelMesher {
 			drawSet |= block.shouldSideBeRendered(cache, x + 1, y, z, 5) ? 1 << EAST : 0;
 		}
 
-		int modelColor = ColorBGRManager.rgbToBgr(MODEL_COLORIZER.getColor(cache, x, y, z, block));
+		int modelColor = ColorBGR8.rgbToBgr(this.modelColorizer.getColor(cache, x, y, z, block));
 		long vertPos = getRegionEncodedPosition(x, y, z);
 
 		for (int dir = 0; dir < Direction.COUNT; dir++) {
@@ -57,34 +99,33 @@ public class VoxelMesher {
 				continue;
 			}
 
+			Icon tex = this.getIconSafe(block.getBlockTexture(cache, x, y, z, dir));
+
+			// replace by the getIconName equals in RenderBlocks.
+			boolean sideGrass = tex == this.sideGrassNonOverlay && this.fancy;
+
 			int blockColor = SHADE_FULL_COLOR[dir];
 			int overlayColor = blockColor;
 
 			if (modelColor != 0xFFFFFF) {
-				overlayColor = ColorBGRManager.multiplyColor(modelColor, SHADE_FULL_FACTOR[dir]);
+				overlayColor = ColorBGR8.mulColor(modelColor, SHADE_FULL_FACTOR[dir]);
 
-				if (blockId != BLOCK_GRASS_ID || dir == UP) {
+				if (block != Block.grass || dir == UP) {
 					blockColor = overlayColor;
 				}
 			}
 
-			Icon tex = getIconSafe(block.getBlockTexture(cache, x, y, z, dir));
-			boolean sideGrass = tex == SIDE_GRASS_NON_OVERLAY;
-
-			TEX_UVS[0] = TerrainFormat.deNormalizeTexCoordinate(tex.getMinU());
-			TEX_UVS[1] = TerrainFormat.deNormalizeTexCoordinate(tex.getMinV());
-			TEX_UVS[2] = TerrainFormat.deNormalizeTexCoordinate(tex.getMaxU());
-			TEX_UVS[3] = TerrainFormat.deNormalizeTexCoordinate(tex.getMaxV());
+			this.setupUvs(tex);
 
 			FacingData render = FACE_RENDER[dir];
 			VertexWriter writer = task.getSolidWriter(dir);
 
 			writer.ensureCapacity(TerrainFormat.STRIDE * 8);
 
-			if (ambient) {
-				renderFace(writer, render, cache, vertPos, x, y, z, blockColor, overlayColor, sideGrass);
+			if (this.ambient) {
+				this.renderFace(writer, render, cache, vertPos, x, y, z, blockColor, overlayColor, sideGrass);
 			} else {
-				renderFaceNoSmooth(writer, render, cache, vertPos, x, y, z, blockColor, overlayColor, sideGrass);
+				this.renderFaceNoSmooth(writer, render, cache, vertPos, x, y, z, blockColor, overlayColor, sideGrass);
 			}
 		}
 	}
@@ -97,157 +138,123 @@ public class VoxelMesher {
 		return TerrainFormat.transformPosition(x, y, z);
 	}
 
-	static Icon getIconSafe(Icon texture) {
-		return texture == null ? MISSING : texture;
+	protected Icon getIconSafe(Icon texture) {
+		return texture == null ? this.missing : texture;
 	}
 
-	public static void renderFace(VertexWriter writer, FacingData face, SectionCache cache, long regionPos, int x, int y, int z, int blockColor, int overlayColor, boolean sideGrass) {
-		int p1X = face.aoCornerX0;
-		int p1Y = face.aoCornerY0;
-		int p1Z = face.aoCornerZ0;
+	public void renderFace(VertexWriter writer, FacingData face, SectionCache cache, long vertPos, int x, int y, int z, int blockColor, int overlayColor, boolean sideGrass) {
+		x += face.dirX - cache.blockX;
+		y += face.dirY - cache.blockY;
+		z += face.dirZ - cache.blockZ;
 
-		int p2X = face.aoCornerX1;
-		int p2Y = face.aoCornerY1;
-		int p2Z = face.aoCornerZ1;
+		int posZ = getBlockCachedLocal(cache, x + face.aoX1, y + face.aoY1, z + face.aoZ1);
+		int negZ = getBlockCachedLocal(cache, x - face.aoX1, y - face.aoY1, z - face.aoZ1);
+		int posX = getBlockCachedLocal(cache, x + face.aoX0, y + face.aoY0, z + face.aoZ0);
+		int negX = getBlockCachedLocal(cache, x - face.aoX0, y - face.aoY0, z - face.aoZ0);
 
-		int dirX = x + face.dirX;
-		int dirY = y + face.dirY;
-		int dirZ = z + face.dirZ;
+		int p12X = face.aoX0 + face.aoX1;
+		int p12Y = face.aoY0 + face.aoY1;
+		int p12Z = face.aoZ0 + face.aoZ1;
 
-		int posZ = getBlockCached(cache, dirX + p2X, dirY + p2Y, dirZ + p2Z);
-		int negZ = getBlockCached(cache, dirX - p2X, dirY - p2Y, dirZ - p2Z);
-		int posX = getBlockCached(cache, dirX + p1X, dirY + p1Y, dirZ + p1Z);
-		int negX = getBlockCached(cache, dirX - p1X, dirY - p1Y, dirZ - p1Z);
+		int cornerPP = isOpaque(posZ & posX) ? SOLID_SIGNAL : getBlockCachedLocal(cache, x + p12X, y + p12Y, z + p12Z);
+		int cornerNN = isOpaque(negZ & negX) ? SOLID_SIGNAL : getBlockCachedLocal(cache, x - p12X, y - p12Y, z - p12Z);
 
-		int p12X = p1X + p2X;
-		int p12Y = p1Y + p2Y;
-		int p12Z = p1Z + p2Z;
+		int pd12X = face.aoX0 - face.aoX1;
+		int pd12Y = face.aoY0 - face.aoY1;
+		int pd12Z = face.aoZ0 - face.aoZ1;
 
-		int pd12X = p1X - p2X;
-		int pd12Y = p1Y - p2Y;
-		int pd12Z = p1Z - p2Z;
-
-		int cornerPP = fullFace(posZ & posX) == 0 ? getBlockCached(cache, dirX + p12X, dirY + p12Y, dirZ + p12Z) : 1;
-		int cornerPN = fullFace(negZ & posX) == 0 ? getBlockCached(cache, dirX + pd12X, dirY + pd12Y, dirZ + pd12Z) : 1;
-		int cornerNP = fullFace(posZ & negX) == 0 ? getBlockCached(cache, dirX - pd12X, dirY - pd12Y, dirZ - pd12Z) : 1;
-		int cornerNN = fullFace(negZ & negX) == 0 ? getBlockCached(cache, dirX - p12X, dirY - p12Y, dirZ - p12Z) : 1;
+		int cornerPN = isOpaque(negZ & posX) ? SOLID_SIGNAL : getBlockCachedLocal(cache, x + pd12X, y + pd12Y, z + pd12Z);
+		int cornerNP = isOpaque(posZ & negX) ? SOLID_SIGNAL : getBlockCachedLocal(cache, x - pd12X, y - pd12Y, z - pd12Z);
 
 		int ao0 = ao(posZ, posX, cornerPP);
 		int ao1 = ao(negZ, posX, cornerPN);
 		int ao2 = ao(negZ, negX, cornerNN);
 		int ao3 = ao(posZ, negX, cornerNP);
 
-		int color0 = ColorBGRManager.multiplyColor(blockColor, ao0);
-		int color1 = ColorBGRManager.multiplyColor(blockColor, ao1);
-		int color2 = ColorBGRManager.multiplyColor(blockColor, ao2);
-		int color3 = ColorBGRManager.multiplyColor(blockColor, ao3);
+		int color0 = ColorBGR8.mulColor(blockColor, ao0);
+		int color1 = ColorBGR8.mulColor(blockColor, ao1);
+		int color2 = ColorBGR8.mulColor(blockColor, ao2);
+		int color3 = ColorBGR8.mulColor(blockColor, ao3);
 
-		int lightMap = cache.getLightmap(dirX, dirY, dirZ);
-		int light0 = avg(avgU(cornerPP, lightMap), avg(posZ, posX)); // 0 vertex
-		int light1 = avg(avgU(cornerPN, lightMap), avg(posX, negZ)); // 1 vertex
-		int light2 = avg(avgU(cornerNN, lightMap), avg(negZ, negX)); // 2 vertex
-		int light3 = avg(avgU(cornerNP, lightMap), avg(negX, posZ)); // 3 vertex
+		int lightMap = cache.getLightmap(sectionIndex(x >> 4, y >> 4, z >> 4), makeBlockIndex(x & 15, y & 15, z & 15)) | LIGHTMAP_SIGNAL;
+		posZ = Math.max(posZ, lightMap);
+		negZ = Math.max(negZ, lightMap);
 
-		int uv0 = face.uv0;
-		int uv1 = face.uv1;
-		int uv2 = face.uv2;
-		int uv3 = face.uv3;
+		int light0 = max(cornerPP, posX, posZ); // 0 vertex
+		int light1 = max(cornerPN, posX, negZ); // 1 vertex
+		int light2 = max(cornerNN, negX, negZ); // 2 vertex
+		int light3 = max(cornerNP, negX, posZ); // 3 vertex
 
 		long ptr = writer.getPtr() + writer.getOffset();
-
 		boolean flip = ao0 > ao3 || ao2 > ao1 || light0 + light2 < light3 + light1;
 
 		if (flip) {
-			ptr = addVertex(ptr, regionPos + face.v3, uv3, color3, light3);
-			ptr = addVertex(ptr, regionPos + face.v0, uv0, color0, light0);
-			ptr = addVertex(ptr, regionPos + face.v1, uv1, color1, light1);
-			ptr = addVertex(ptr, regionPos + face.v2, uv2, color2, light2);
+			ptr = addVertex(ptr, vertPos + face.v3, this.texUvs, face.uv3, color3, light3);
+			ptr = addVertex(ptr, vertPos + face.v0, this.texUvs, face.uv0, color0, light0);
+			ptr = addVertex(ptr, vertPos + face.v1, this.texUvs, face.uv1, color1, light1);
+			ptr = addVertex(ptr, vertPos + face.v2, this.texUvs, face.uv2, color2, light2);
 		} else {
-			ptr = addVertex(ptr, regionPos + face.v0, uv0, color0, light0);
-			ptr = addVertex(ptr, regionPos + face.v1, uv1, color1, light1);
-			ptr = addVertex(ptr, regionPos + face.v2, uv2, color2, light2);
-			ptr = addVertex(ptr, regionPos + face.v3, uv3, color3, light3);
+			ptr = addVertex(ptr, vertPos + face.v0, this.texUvs, face.uv0, color0, light0);
+			ptr = addVertex(ptr, vertPos + face.v1, this.texUvs, face.uv1, color1, light1);
+			ptr = addVertex(ptr, vertPos + face.v2, this.texUvs, face.uv2, color2, light2);
+			ptr = addVertex(ptr, vertPos + face.v3, this.texUvs, face.uv3, color3, light3);
 		}
 
 		writer.offset += TerrainFormat.STRIDE * 4;
 		writer.vertices += 4;
 
 		if (sideGrass) {
-			TEX_UVS[0] = OVERLAY_UVS[0];
-			TEX_UVS[1] = OVERLAY_UVS[1];
-			TEX_UVS[2] = OVERLAY_UVS[2];
-			TEX_UVS[3] = OVERLAY_UVS[3];
-
-			color0 = ColorBGRManager.multiplyColor(overlayColor, ao0);
-			color1 = ColorBGRManager.multiplyColor(overlayColor, ao1);
-			color2 = ColorBGRManager.multiplyColor(overlayColor, ao2);
-			color3 = ColorBGRManager.multiplyColor(overlayColor, ao3);
+			color0 = ColorBGR8.mulColor(overlayColor, ao0);
+			color1 = ColorBGR8.mulColor(overlayColor, ao1);
+			color2 = ColorBGR8.mulColor(overlayColor, ao2);
+			color3 = ColorBGR8.mulColor(overlayColor, ao3);
 
 			if (flip) {
-				ptr = addVertex(ptr, regionPos + face.v3, uv3, color3, light3);
-				ptr = addVertex(ptr, regionPos + face.v0, uv0, color0, light0);
-				ptr = addVertex(ptr, regionPos + face.v1, uv1, color1, light1);
-				ptr = addVertex(ptr, regionPos + face.v2, uv2, color2, light2);
+				ptr = addVertex(ptr, vertPos + face.v3, this.overlayUvs, face.uv3, color3, light3);
+				ptr = addVertex(ptr, vertPos + face.v0, this.overlayUvs, face.uv0, color0, light0);
+				ptr = addVertex(ptr, vertPos + face.v1, this.overlayUvs, face.uv1, color1, light1);
+				ptr = addVertex(ptr, vertPos + face.v2, this.overlayUvs, face.uv2, color2, light2);
 			} else {
-				ptr = addVertex(ptr, regionPos + face.v0, uv0, color0, light0);
-				ptr = addVertex(ptr, regionPos + face.v1, uv1, color1, light1);
-				ptr = addVertex(ptr, regionPos + face.v2, uv2, color2, light2);
-				ptr = addVertex(ptr, regionPos + face.v3, uv3, color3, light3);
+				ptr = addVertex(ptr, vertPos + face.v0, this.overlayUvs, face.uv0, color0, light0);
+				ptr = addVertex(ptr, vertPos + face.v1, this.overlayUvs, face.uv1, color1, light1);
+				ptr = addVertex(ptr, vertPos + face.v2, this.overlayUvs, face.uv2, color2, light2);
+				ptr = addVertex(ptr, vertPos + face.v3, this.overlayUvs, face.uv3, color3, light3);
 			}
 			writer.offset += TerrainFormat.STRIDE * 4;
 			writer.vertices += 4;
 		}
 	}
 
-	public static void renderFaceNoSmooth(VertexWriter writer, FacingData face, SectionCache cache, long vertPos, int x, int y, int z, int blockColor, int overlayColor, boolean sideGrass) {
+	public void renderFaceNoSmooth(VertexWriter writer, FacingData face, SectionCache cache, long vertPos, int x, int y, int z, int blockColor, int overlayColor, boolean sideGrass) {
 		int lightMap = cache.getLightmap(x + face.dirX, y + face.dirY, z + face.dirZ);
-
-		int uv0 = face.uv0;
-		int uv1 = face.uv1;
-		int uv2 = face.uv2;
-		int uv3 = face.uv3;
 
 		long ptr = writer.getPtr() + writer.getOffset();
 
-		ptr = addVertex(ptr, vertPos + face.v0, uv0, blockColor, lightMap);
-		ptr = addVertex(ptr, vertPos + face.v1, uv1, blockColor, lightMap);
-		ptr = addVertex(ptr, vertPos + face.v2, uv2, blockColor, lightMap);
-		ptr = addVertex(ptr, vertPos + face.v3, uv3, blockColor, lightMap);
-
-		if (sideGrass) {
-			ptr = addVertex(ptr, vertPos + face.v0, uv0, overlayColor, lightMap);
-			ptr = addVertex(ptr, vertPos + face.v1, uv1, overlayColor, lightMap);
-			ptr = addVertex(ptr, vertPos + face.v2, uv2, overlayColor, lightMap);
-			ptr = addVertex(ptr, vertPos + face.v3, uv3, overlayColor, lightMap);
-		}
+		ptr = addVertex(ptr, vertPos + face.v0, this.texUvs, face.uv0, blockColor, lightMap);
+		ptr = addVertex(ptr, vertPos + face.v1, this.texUvs, face.uv1, blockColor, lightMap);
+		ptr = addVertex(ptr, vertPos + face.v2, this.texUvs, face.uv2, blockColor, lightMap);
+		ptr = addVertex(ptr, vertPos + face.v3, this.texUvs, face.uv3, blockColor, lightMap);
 
 		writer.vertices += 4;
 		writer.offset += TerrainFormat.STRIDE * 4;
+
+		if (sideGrass) {
+			ptr = addVertex(ptr, vertPos + face.v0, this.overlayUvs, face.uv0, overlayColor, lightMap);
+			ptr = addVertex(ptr, vertPos + face.v1, this.overlayUvs, face.uv1, overlayColor, lightMap);
+			ptr = addVertex(ptr, vertPos + face.v2, this.overlayUvs, face.uv2, overlayColor, lightMap);
+			ptr = addVertex(ptr, vertPos + face.v3, this.overlayUvs, face.uv3, overlayColor, lightMap);
+
+			writer.offset += TerrainFormat.STRIDE * 4;
+			writer.vertices += 4;
+		}
 	}
 
-	public static long addVertex(long ptr, long pos, int uvData, int color, int lightMap) {
-		TerrainFormat.writeTerrainVertex(ptr, pos, TEX_UVS[uvData & 0xFF], TEX_UVS[uvData >>> 8], color, lightMap);
+	public long addVertex(long ptr, long pos, int[] texUvs, int uvData, int color, int lightMap) {
+		TerrainFormat.writeTerrainVertex(ptr, pos, texUvs[uvData], color, lightMap);
 		return ptr + TerrainFormat.STRIDE;
 	}
 
-	public static int getBlockCached(SectionCache cache, int x, int y, int z) {
-		int blockIndex = makeBlockIndex(x & 15, y & 15, z & 15);
-
-		int blockX = x - cache.blockX;
-		int blockY = y - cache.blockY;
-		int blockZ = z - cache.blockZ;
-
-		int sectionIndex = SectionCache.sectionIndex(blockX >> 4, blockY >> 4, blockZ >> 4);
-		int solidBlock = PrimitivesFlags.SOLID_LIGHT_MASK[cache.getBlockId(sectionIndex, blockIndex)];
-
-		if (solidBlock == 1) {
-			return 1;
-		}
-
-		return cache.getLightmap(sectionIndex, blockIndex);
-	}
-
-	private static Vector3i createVec3i(int x, int y, int z) {
+	protected static Vector3i createVec3i(int x, int y, int z) {
 		return new Vector3i(x, y, z);
 	}
 
@@ -271,105 +278,65 @@ public class VoxelMesher {
 		POS_X
 	};
 
-	public static final int NEG_Y_DIR = Direction.DOWN;
-	public static final int POS_Y_DIR = Direction.UP;
+	public static final int YN = Direction.DOWN;
+	public static final int YP = Direction.UP;
 
-	public static final int NEG_X_DIR = Direction.WEST;
-	public static final int POS_X_DIR = Direction.EAST;
+	public static final int XN = Direction.WEST;
+	public static final int XP = Direction.EAST;
 
-	public static final int NEG_Z_DIR = Direction.NORTH;
-	public static final int POS_Z_DIR = Direction.SOUTH;
+	public static final int ZN = Direction.NORTH;
+	public static final int ZP = Direction.SOUTH;
 
 	// minU - 0, minV - 1, maxU - 2, maxV - 3.
     static {
-		int minU = 0;
-		int minV = 1;
-		int maxU = 2;
-		int maxV = 3;
-		MAP_ID_TO_UV[0] = compactId(minU, minV);
-		MAP_ID_TO_UV[1] = compactId(minU, maxV);
-		MAP_ID_TO_UV[2] = compactId(maxU, maxV);
-		MAP_ID_TO_UV[3] = compactId(maxU, minV);
-
-		MAP_ID_TO_UV[4] = compactId(minU, maxV);
-		MAP_ID_TO_UV[5] = compactId(maxU, maxV);
-		MAP_ID_TO_UV[6] = compactId(maxU, minV);
-		MAP_ID_TO_UV[7] = compactId(minU, minV);
-
-		MAP_ID_TO_UV[8]  = compactId(maxU, maxV);
-		MAP_ID_TO_UV[9]  = compactId(maxU, minV);
-		MAP_ID_TO_UV[10] = compactId(minU, minV);
-		MAP_ID_TO_UV[11] = compactId(minU, maxV);
-
-		MAP_ID_TO_UV[12] = compactId(maxU, minV);
-		MAP_ID_TO_UV[13] = compactId(minU, minV);
-		MAP_ID_TO_UV[14] = compactId(minU, maxV);
-		MAP_ID_TO_UV[15] = compactId(maxU, maxV);
-
-		NEG_Y.aoCorner0 = NEG_X_DIR;
-		NEG_Y.aoCorner1 = POS_Z_DIR;
 		NEG_Y.setQuadVerts(0, createVec3i(0, 0, 1));
 		NEG_Y.setQuadVerts(1, createVec3i(0, 0, 0));
 		NEG_Y.setQuadVerts(2, createVec3i(1, 0, 0));
 		NEG_Y.setQuadVerts(3, createVec3i(1, 0, 1));
 		NEG_Y.setTexInd(1, 0, 3, 2);
 
-		POS_Y.aoCorner0 = POS_X_DIR;
-		POS_Y.aoCorner1 = POS_Z_DIR;
 		POS_Y.setQuadVerts(0, createVec3i(1, 1, 1));
 		POS_Y.setQuadVerts(1, createVec3i(1, 1, 0));
 		POS_Y.setQuadVerts(2, createVec3i(0, 1, 0));
 		POS_Y.setQuadVerts(3, createVec3i(0, 1, 1));
 		POS_Y.setTexInd(2, 3, 0, 1);
 
-		POS_X.aoCorner0 = NEG_Y_DIR;
-		POS_X.aoCorner1 = POS_Z_DIR;
 		POS_X.setQuadVerts(0, createVec3i(1, 0, 1));
 		POS_X.setQuadVerts(1, createVec3i(1, 0, 0));
 		POS_X.setQuadVerts(2, createVec3i(1, 1, 0));
 		POS_X.setQuadVerts(3, createVec3i(1, 1, 1));
 		POS_X.setTexInd(1, 2, 3, 0);
 
-		NEG_X.aoCorner0 = POS_Y_DIR;
-		NEG_X.aoCorner1 = POS_Z_DIR;
 		NEG_X.setQuadVerts(0, createVec3i(0, 1, 1));
 		NEG_X.setQuadVerts(1, createVec3i(0, 1, 0));
 		NEG_X.setQuadVerts(2, createVec3i(0, 0, 0));
 		NEG_X.setQuadVerts(3, createVec3i(0, 0, 1));
 		NEG_X.setTexInd(3, 0, 1, 2);
 
-		POS_Z.aoCorner0 = NEG_X_DIR;
-		POS_Z.aoCorner1 = POS_Y_DIR;
 		POS_Z.setQuadVerts(0, createVec3i(0, 1, 1));
 		POS_Z.setQuadVerts(1, createVec3i(0, 0, 1));
 		POS_Z.setQuadVerts(2, createVec3i(1, 0, 1));
 		POS_Z.setQuadVerts(3, createVec3i(1, 1, 1));
 		POS_Z.setTexInd(0, 1, 2, 3);
 
-		NEG_Z.aoCorner0 = POS_Y_DIR;
-		NEG_Z.aoCorner1 = NEG_X_DIR;
 		NEG_Z.setQuadVerts(0, createVec3i(0, 1, 0));
 		NEG_Z.setQuadVerts(1, createVec3i(1, 1, 0));
 		NEG_Z.setQuadVerts(2, createVec3i(1, 0, 0));
 		NEG_Z.setQuadVerts(3, createVec3i(0, 0, 0));
 		NEG_Z.setTexInd(3, 0, 1, 2);
 
-		NEG_X.processCornersDir(WEST);
-		POS_X.processCornersDir(EAST);
+		NEG_X.processCornersDir(YP, ZP, WEST);
+		POS_X.processCornersDir(YN, ZP, EAST);
 
-		NEG_Z.processCornersDir(NORTH);
-		POS_Z.processCornersDir(SOUTH);
+		NEG_Z.processCornersDir(YP, XN, NORTH);
+		POS_Z.processCornersDir(XN, YP, SOUTH);
 
-		NEG_Y.processCornersDir(DOWN);
-		POS_Y.processCornersDir(UP);
+		NEG_Y.processCornersDir(XN, ZP, DOWN);
+		POS_Y.processCornersDir(XP, ZP, UP);
 
 		for (int i = 0; i < Direction.COUNT; i++) {
-			SHADE_FULL_COLOR[i] = ColorBGRManager.multiplyColor(0xFF_FF_FF, SIDE_LIGHT_MULTIPLIER[i]);
-			SHADE_FULL_FACTOR[i] = ColorBGRManager.normToFactor(SIDE_LIGHT_MULTIPLIER[i]);
+			SHADE_FULL_COLOR[i] = ColorBGR8.mulColor(0xFF_FF_FF, SIDE_LIGHT_MULTIPLIER[i]);
+			SHADE_FULL_FACTOR[i] = ColorBGR8.normToFactor(SIDE_LIGHT_MULTIPLIER[i]);
 		}
-	}
-
-	private static int compactId(int u, int v) {
-		return u | v << 8;
 	}
 }

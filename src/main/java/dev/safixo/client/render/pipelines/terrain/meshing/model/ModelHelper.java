@@ -1,116 +1,64 @@
 package dev.safixo.client.render.pipelines.terrain.meshing.model;
 
-import dev.safixo.client.render.pipelines.terrain.meshing.data.Quad;
-import dev.safixo.client.util.MathExt;
+import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import dev.safixo.client.util.data.PrimitivesFlags;
-import net.minecraft.client.renderer.RenderBlocks;
-import net.minecraft.world.IBlockAccess;
+
+import static dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache.makeBlockIndex;
+import static dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache.sectionIndex;
 
 public class ModelHelper {
-	private static final double SOLID_OCC_FACTOR = 0.2;
+	private static final double SOLID_FACTOR = 0.2;
 
-	private static final int EMPTY_BLOCK_OCC_FACTOR = 255;
-	private static final int FULL_BLOCK_REDUCE = EMPTY_BLOCK_OCC_FACTOR - (int) (SOLID_OCC_FACTOR * EMPTY_BLOCK_OCC_FACTOR);
+	private static final int EMPTY_BLOCK_VALUE = 255;
+	private static final int SOLID_BLOCK_VALUE = (int) (EMPTY_BLOCK_VALUE - (SOLID_FACTOR * EMPTY_BLOCK_VALUE));
 
-	// Start from 1, as the minus sign is used to encode more useful data and -0 doesn't exist.
-	public static final int MIN_Y = 1;
-	public static final int MAX_Y = 2;
+	private static final int FREE_SPACE_SHIFT = 8;
+	private static final int AO_FACTOR_CONSTANT = (-1 << (8 + 2 + FREE_SPACE_SHIFT)) | EMPTY_BLOCK_VALUE << (2 + FREE_SPACE_SHIFT);
 
-	public static final int MIN_Z = 3;
-	public static final int MAX_Z = 4;
+	public static final int SOLID_SIGNAL = SOLID_BLOCK_VALUE << FREE_SPACE_SHIFT;
+	public static final int LIGHTMAP_SIGNAL = 1 << 28;
 
-	public static final int MIN_X = 5;
-	public static final int MAX_X = 6;
+	public static int getBlockCachedLocal(SectionCache cache, int x, int y, int z) {
+		int blockIndex = makeBlockIndex(x & 15, y & 15, z & 15);
+		int sectionIndex = sectionIndex(x >> 4, y >> 4, z >> 4);
 
-	public static final int SIZE = 7;
+		boolean solidBlock = PrimitivesFlags.isLightSolid(cache.getBlockId(sectionIndex, blockIndex));
 
-	public static int processModel(RenderBlocks blocks, float[] bounds, boolean partial) {
-		setBounds(blocks, bounds);
-
-		if (!partial) {
-			return 0b0;
+		if (solidBlock) {
+			return SOLID_SIGNAL;
 		}
 
-		int flag = 0;
-		flag |= blocks.renderMinY >= 0.025f || blocks.renderMaxY <= 0.975f ? 0b111100 : 0;
-		flag |= blocks.renderMinX >= 0.025f || blocks.renderMaxX <= 0.975f ? 0b001111 : 0;
-		flag |= blocks.renderMinZ >= 0.025f || blocks.renderMaxZ <= 0.975f ? 0b110011 : 0;
-
-		return flag;
+		return cache.getLightmap(sectionIndex, blockIndex) | LIGHTMAP_SIGNAL;
 	}
 
-	public static void setBounds(RenderBlocks blocks, float[] bounds) {
-		bounds[MIN_Y] = (float) (blocks.renderMinY);
-		bounds[MAX_Y] = (float) (blocks.renderMaxY);
+	public static int getBlockCachedLocal(SectionCache cache, int blockIndex) {
+		boolean solidBlock = PrimitivesFlags.isLightSolid(cache.getBlockIdCenter(blockIndex));
 
-		bounds[MIN_Z] = (float) (blocks.renderMinZ);
-		bounds[MAX_Z] = (float) (blocks.renderMaxZ);
-
-		bounds[MIN_X] = (float) (blocks.renderMinX);
-		bounds[MAX_X] = (float) (blocks.renderMaxX);
-	}
-
-	public static int getBlockCached(IBlockAccess cache, int x, int y, int z) {
-		int blockId = cache.getBlockId(x, y, z);
-		int solidBlock = PrimitivesFlags.SOLID_LIGHT_MASK[blockId];
-
-		if (solidBlock == 1) {
-			return 1;
+		if (solidBlock) {
+			return SOLID_SIGNAL;
 		}
 
-		return cache.getLightBrightnessForSkyBlocks(x, y, z, 0);
+		return cache.getLightmapCenter(blockIndex) | LIGHTMAP_SIGNAL;
 	}
 
-	public static int fullFace(int blockCache) {
-		return blockCache & 0b1;
+	public static int opaque(int blockCache) {
+		return blockCache & SOLID_SIGNAL;
+	}
+
+	public static boolean isOpaque(int blockCache) {
+		return blockCache == SOLID_SIGNAL;
 	}
 
 	public static int ao(int side1, int side2, int corner) {
-		side1 = -fullFace(side1) & FULL_BLOCK_REDUCE;
-		side2 = -fullFace(side2) & FULL_BLOCK_REDUCE;
-		corner = -fullFace(corner) & FULL_BLOCK_REDUCE;
-
-		corner |= side1 & side2;
-
-		return ((EMPTY_BLOCK_OCC_FACTOR << 2) - (side1 + side2 + corner)) >> 2;
+		int sum = (side1 + side2 + corner);
+		return ((AO_FACTOR_CONSTANT - sum) >> (2 + FREE_SPACE_SHIFT)) & 0xFF;
 	}
 
-	public static int avgU(int a, int b) {
-		if (a == 1) {
-			return b;
-		}
-
-		return (a + b) >>> 1;
+	public static int max(int a, int c, int d) {
+		return Math.max(a, Math.max(c, d));
 	}
 
-	public static int avg(int a, int b) {
-		if (a == 1) {
-			return b;
-		}
-		if (b == 1) {
-			return a;
-		}
-
-		return (a + b) >>> 1;
-	}
-
-	public static boolean checkPartial(Quad quad, int blockX, int blockY, int blockZ) {
-		for (int i = 0; i < 4; i++) {
-			float x = quad.getBlockRelX(blockX, i);
-			float y = quad.getBlockRelY(blockY, i);
-			float z = quad.getBlockRelZ(blockZ, i);
-
-			if (!MathExt.equals(x, 0.0F) && !MathExt.equals(x, 1.0F)) {
-				return true;
-			}
-			if (!MathExt.equals(y, 0.0F) && !MathExt.equals(y, 1.0F)) {
-				return true;
-			}
-			if (!MathExt.equals(z, 0.0F) && !MathExt.equals(z, 1.0F)) {
-				return true;
-			}
-		}
-
-		return false;
+	public static int max(int a, int b, int c, int d) {
+		return Math.max(Math.max(a, b), Math.max(c, d));
 	}
 }

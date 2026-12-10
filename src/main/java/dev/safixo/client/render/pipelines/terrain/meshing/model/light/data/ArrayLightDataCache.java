@@ -1,5 +1,6 @@
 package dev.safixo.client.render.pipelines.terrain.meshing.model.light.data;
 
+import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import net.minecraft.world.IBlockAccess;
 import java.util.Arrays;
 
@@ -20,7 +21,7 @@ public class ArrayLightDataCache extends LightDataAccess {
         this.light = new int[BLOCK_LENGTH * BLOCK_LENGTH * BLOCK_LENGTH];
     }
 
-	public void reset(IBlockAccess access, int blockX, int blockY, int blockZ) {
+	public void reset(SectionCache access, int blockX, int blockY, int blockZ) {
 		this.xOffset = blockX - NEIGHBOR_BLOCK_RADIUS;
 		this.yOffset = blockY - NEIGHBOR_BLOCK_RADIUS;
 		this.zOffset = blockZ - NEIGHBOR_BLOCK_RADIUS;
@@ -35,7 +36,7 @@ public class ArrayLightDataCache extends LightDataAccess {
         int y2 = y - this.yOffset;
         int z2 = z - this.zOffset;
 
-        return (z2 * BLOCK_LENGTH * BLOCK_LENGTH) + (y2 * BLOCK_LENGTH) + x2;
+        return (y2 * BLOCK_LENGTH * BLOCK_LENGTH) + (z2 * BLOCK_LENGTH) + x2;
     }
 
     @Override
