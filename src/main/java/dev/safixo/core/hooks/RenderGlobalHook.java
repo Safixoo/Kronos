@@ -4,13 +4,11 @@ import dev.safixo.client.render.gfx.util.GpuFlags;
 import dev.safixo.client.render.pipelines.clouds.CloudRenderer;
 import dev.safixo.client.render.pipelines.terrain.WorldManager;
 import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
-import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.data.PrimitivesFlags;
 import dev.safixo.core.HookUtils;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.culling.ICamera;
@@ -30,8 +28,7 @@ public class RenderGlobalHook {
 	public static void loadRenderers(RenderGlobal renderGlobal) {
 		// Check capabilities (TODO: This check is probably implemented too late)
 		GpuFlags.checkModSupport();
-
-		PrimitivesFlags.processLeavesSolid();
+		PrimitivesFlags.checkLeavesSolid();
 
 		if (!OPTIFINE_CHECKED) {
 			checkOptifineExistence();
@@ -52,7 +49,6 @@ public class RenderGlobalHook {
 		renderGlobal.renderEntitiesStartupCounter = 2;
 		renderGlobal.renderDistance = renderDistance;
 
-		VertexWriter.startDefaults();
 		SHOULD_RELOAD = true;
 
 //		if (Launch.classLoader != null) {

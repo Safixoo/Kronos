@@ -1,7 +1,7 @@
 package dev.safixo.core.hooks;
 
 import dev.safixo.client.render.ImprovedTessellator;
-import dev.safixo.client.util.ColorBGRManager;
+import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.memory.UnsafeUtil;
 import dev.safixo.core.HookUtils;
 import it.unimi.dsi.fastutil.objects.ObjectArrayFIFOQueue;
@@ -31,7 +31,7 @@ public class FontRendererHook {
 	private static final Field CHAR_WIDTH_OF = HookUtils.getField(FontRenderer.class, "d", "d");
 
 	public static int renderString(FontRenderer fr, String text, int posX, int posZ, int color, boolean margin) {
-		if (text == null) {
+		if (text == null || text.isEmpty()) {
 			return 0;
 		}
 
@@ -272,7 +272,7 @@ public class FontRendererHook {
 		float width = charWidth(textChar) - 0.01F - 1.0f;
 		float invTex = 1.0f / 128.0f;
 
-		int color = ColorBGRManager.rgbToBgr(currentColor) | 0xFF_000000;
+		int color = ColorBGR8.rgbToBgr(currentColor) | 0xFF_000000;
 		addVertexWithUV(tes, posX + margin, posY, u * invTex, v * invTex, color);
 		addVertexWithUV(tes, posX - margin, posY + 7.99F, u * invTex, (v + 7.99F) * invTex, color);
 		addVertexWithUV(tes, posX + width - margin, posY + 7.99F, (u + width) * invTex, (v + 7.99F) * invTex, color);

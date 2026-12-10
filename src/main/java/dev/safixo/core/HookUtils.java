@@ -5,10 +5,6 @@ import java.lang.reflect.Field;
 
 public class HookUtils {
 	public static Object getFieldObj(Object instance, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DETECTED) {
-			PrimitivesFlags.processDevInfo();
-		}
-
 		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
 			fieldName = fieldNotch;
 		}
@@ -26,10 +22,6 @@ public class HookUtils {
 	}
 
 	public static void setField(Object instance, String fieldName, String fieldNotch, Object value) {
-		if (!PrimitivesFlags.DETECTED) {
-			PrimitivesFlags.processDevInfo();
-		}
-
 		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
 			fieldName = fieldNotch;
 		}
@@ -60,10 +52,6 @@ public class HookUtils {
 	}
 
 	public static Object getFieldStatic(Class<?> clazz, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DETECTED) {
-			PrimitivesFlags.processDevInfo();
-		}
-
 		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
 			fieldName = fieldNotch;
 		}
@@ -93,10 +81,6 @@ public class HookUtils {
 	}
 
 	public static Field getField(Class<?> clazz, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DETECTED) {
-			PrimitivesFlags.processDevInfo();
-		}
-
 		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
 			fieldName = fieldNotch;
 		}
@@ -115,10 +99,6 @@ public class HookUtils {
 	}
 
 	public static Field getField(Object instance, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DETECTED) {
-			PrimitivesFlags.processDevInfo();
-		}
-
 		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
 			fieldName = fieldNotch;
 		}

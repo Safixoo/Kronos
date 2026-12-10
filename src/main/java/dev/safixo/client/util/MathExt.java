@@ -29,7 +29,7 @@ public class MathExt {
 	}
 
 	public static boolean equals(float a, float b) {
-		return Math.abs(a - b) < (1.0f / 16384.0F);
+		return Math.abs(a - b) < (1.0f / 8192.0F);
 	}
 
 	public static boolean equals(double a, double b) {
@@ -50,7 +50,7 @@ public class MathExt {
 	}
 
 	public static int getLightmapCoord(int skyLight, int blockLight) {
-		return (skyLight & 0xF) << 20 | (blockLight & 0xF) << 4;
+		return skyLight << 20 | blockLight << 4;
 	}
 
 	public static int getSkylight(int light) {

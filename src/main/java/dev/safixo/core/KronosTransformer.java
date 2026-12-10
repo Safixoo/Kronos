@@ -27,6 +27,7 @@ public class KronosTransformer implements IClassTransformer {
 
 	static final String ASYNC_BLOCK_HOOK = "dev/safixo/core/hooks/AsyncBlockHook";
 	static final String RENDER_GLOBAL_HOOK = "dev/safixo/core/hooks/RenderGlobalHook";
+	static final String RENDER_BLOCKS_HOOK = "dev/safixo/core/hooks/RenderBlocksHook";
 	static final String DEBUG_SCREEN_HOOK = "dev/safixo/core/hooks/DebugScreenHook";
 	static final String FONT_RENDERER_HOOK = "dev/safixo/core/hooks/FontRendererHook";
 	static final String FRUSTUM_HOOK = "dev/safixo/core/hooks/FrustumHook";
@@ -38,10 +39,10 @@ public class KronosTransformer implements IClassTransformer {
 	static final String REBUILD_LISTENER = "dev/safixo/client/render/pipelines/terrain/meshing/RebuildListener";
 
 	static final String RENDER = "net.minecraft.client.renderer.entity.Render";
-	static final String TEXTURE_ATLAS_SPRITE = "net.minecraft.client.renderer.texture.TextureAtlasSprite";
 	static final String PROFILER = "net.minecraft.profiler.Profiler";
 	static final String BLOCK_SNOW = "net.minecraft.block.BlockSnow";
 	static final String RENDER_GLOBAL = "net.minecraft.client.renderer.RenderGlobal";
+	static final String RENDER_BLOCKS = "net.minecraft.client.renderer.RenderBlocks";
 	static final String ENTITY_RENDERER = "net.minecraft.client.renderer.EntityRenderer";
 	static final String ITEM_RENDERER = "net.minecraft.client.renderer.ItemRenderer";
 	static final String CLIPPING_HELPER_IMPL = "net.minecraft.client.renderer.culling.ClippingHelperImpl";
@@ -83,11 +84,9 @@ public class KronosTransformer implements IClassTransformer {
 		// Overwrites classes methods completely with a function call with the same
 		// args and with the instance of the original class.
 		switch (transformedName) {
-			case TEXTURE_ATLAS_SPRITE:
-				this.replaceClassMethod(TEXTURE_MAP_HOOK, "updateAnimation", "()V");
-				break;
 			case TEXTURE_MAP:
 				this.replaceClassMethod(TEXTURE_MAP_HOOK, "loadTextureAtlas", "(Lbjp;)V");
+				this.replaceClassMethod(TEXTURE_MAP_HOOK, "updateAnimations", "()V");
 				break;
 			case RENDER:
 				this.replaceClassMethod(MINECRAFT_HOOK, "bindTexture", "(D)V");
@@ -115,6 +114,9 @@ public class KronosTransformer implements IClassTransformer {
 				return LongHashMapHook.rewriteHashMapClass();
 			case WORLD:
 				this.replaceClassMethod(MINECRAFT_HOOK, "getLightBrightnessForSkyBlocks", "(IIII)I");
+				break;
+			case RENDER_BLOCKS:
+				this.replaceClassMethod(RENDER_BLOCKS_HOOK, "renderStandardBlock", "(F)V");
 				break;
 			case RENDER_GLOBAL:
 				this.replaceClassMethod(SKY_RENDERER, "renderSky", "(F)V");

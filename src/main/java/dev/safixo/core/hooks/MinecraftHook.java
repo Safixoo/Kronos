@@ -269,7 +269,7 @@ public class MinecraftHook {
 
 		int blockId = worldAccess.getBlockId(x, y, z);
 
-		if (PrimitivesFlags.SOLID[blockId] || (dir > Direction.UP && blockId == Block.snow.blockID && shouldCullSnowSide(blockSnow, worldAccess, x, y, z))) {
+		if (PrimitivesFlags.isFullBlock(blockId) || (dir > Direction.UP && blockId == Block.snow.blockID && shouldCullSnowSide(blockSnow, worldAccess, x, y, z))) {
 			return false;
 		}
 

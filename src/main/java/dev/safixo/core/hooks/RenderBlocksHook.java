@@ -1,5 +1,8 @@
 package dev.safixo.core.hooks;
 
+import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
+import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
+import dev.safixo.client.util.data.PrimitivesFlags;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockGrass;
 import net.minecraft.client.Minecraft;
@@ -7,43 +10,46 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.util.Icon;
+import net.minecraft.world.IBlockAccess;
 
 @SuppressWarnings("unused")
 public class RenderBlocksHook {
 	public static boolean renderStandardBlock(RenderBlocks render, Block block, int x, int y, int z) {
-		Tessellator tessellator = Tessellator.instance;
-		boolean draw = false;
+		SectionCache cache = of(render.blockAccess);
+		int color = cache != null ? cache.getColorizer().getColor(cache, x, y, z, block) : block.colorMultiplier(render.blockAccess, x, y, z);
 
-		if (block.shouldSideBeRendered(render.blockAccess, x, y - 1, z, 0)) {
-			render.renderFaceYNeg(block, x, y, z, render.getBlockIcon(block, render.blockAccess, x, y, z, 0));
-			draw = true;
+		float r = ((color >>> 16) & 0xFF) * (1.0F / 255.0F);
+		float g = ((color >>> 8) & 0xFF) * (1.0F / 255.0F);
+		float b = ((color >>> 0) & 0xFF) * (1.0F / 255.0F);
+
+		if (canRenderAsVoxel(render, block, cache)) {
+			return cache.sendVoxelToMesher(block, x, y, z);
 		}
 
-		if (block.shouldSideBeRendered(render.blockAccess, x, y + 1, z, 1)) {
-			render.renderFaceYPos(block, x, y, z, render.getBlockIcon(block, render.blockAccess, x, y, z, 1));
-			draw = true;
+		if (Minecraft.isAmbientOcclusionEnabled() && Block.lightValue[block.blockID] == 0) {
+			if (render.partialRenderBounds) {
+				return render.renderStandardBlockWithAmbientOcclusionPartial(block, x, y, z, r, g, b);
+			} else {
+				return render.renderStandardBlockWithAmbientOcclusion(block, x, y, z, r, g, b);
+			}
 		}
 
-		if (block.shouldSideBeRendered(render.blockAccess, x, y, z - 1, 2)) {
-			render.renderFaceZNeg(block, x, y, z, render.getBlockIcon(block, render.blockAccess, x, y, z, 2));
-			draw = true;
+		return render.renderStandardBlockWithColorMultiplier(block, x, y, z, r, g, b);
+	}
+
+	private static SectionCache of(IBlockAccess access) {
+		if (access instanceof SectionCache) {
+			return (SectionCache) access;
 		}
 
-		if (block.shouldSideBeRendered(render.blockAccess, x, y, z + 1, 3)) {
-			render.renderFaceZPos(block, x, y, z, render.getBlockIcon(block, render.blockAccess, x, y, z, 3));
-			draw = true;
+		return null;
+	}
+
+	private static boolean canRenderAsVoxel(RenderBlocks r, Block block, SectionCache cache) {
+		if (cache == null || r.partialRenderBounds || !PrimitivesFlags.isFullBlock(block.blockID)) {
+			return false;
 		}
 
-		if (block.shouldSideBeRendered(render.blockAccess, x - 1, y, z, 4)) {
-			render.renderFaceXNeg(block, x, y, z, render.getBlockIcon(block, render.blockAccess, x, y, z, 4));
-			draw = true;
-		}
-
-		if (block.shouldSideBeRendered(render.blockAccess, x + 1, y, z, 5)) {
-			render.renderFaceXPos(block, x, y, z, render.getBlockIcon(block, render.blockAccess, x, y, z, 5));
-			draw = true;
-		}
-
-		return draw;
+		return r.uvRotateEast == 0 && r.uvRotateWest == 0 && r.uvRotateSouth == 0 && r.uvRotateNorth == 0 && r.uvRotateTop == 0 && r.uvRotateBottom == 0;
 	}
 }
