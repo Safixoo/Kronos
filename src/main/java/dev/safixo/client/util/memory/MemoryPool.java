@@ -20,6 +20,11 @@ public class MemoryPool {
 
 	public MemoryReference allocate(int size) {
 		RingBuffer.PoolAllocation alloc = this.ringBuffer.allocate(size);
+
+		if (alloc == null) {
+			return null;
+		}
+
 		return new MemoryReference(alloc, this.ptrNio, this.ptr, alloc.offset, size);
 	}
 
@@ -34,5 +39,9 @@ public class MemoryPool {
 
 		this.ringBuffer.returnAllocations(this.allocHolder.toArray(new RingBuffer.PoolAllocation[0]));
 		this.allocHolder.clear();
+	}
+
+	public void reset() {
+		this.ringBuffer.reset();
 	}
 }

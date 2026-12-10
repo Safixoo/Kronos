@@ -19,8 +19,8 @@ public class CloudProgram extends GlProgram {
 		this.u_Distance = GL20.glGetUniformLocation(this.getHandle(), "u_Distance");
 	}
 
-	public void uploadUniforms(float r, float g, float b, int distance) {
-		GL20.glUniform3f(this.u_Color, r, g, b);
+	public void uploadUniforms(float r, float g, float b, float a, int distance) {
+		GL20.glUniform4f(this.u_Color, r, g, b, a);
 		GL20.glUniform1i(this.u_Distance, distance * CloudRenderer.CLOUD_WIDTH);
 	}
 

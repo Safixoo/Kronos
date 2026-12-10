@@ -5,10 +5,10 @@ attribute vec3 a_Position;
 attribute vec3 a_Color;
 
 varying vec4 v_Color;
-varying float v_Distance;
 varying vec2 v_Uv;
+varying float v_Distance;
 
-uniform vec3 u_Color;
+uniform vec4 u_Color;
 uniform vec3 u_CloudOffset;
 
 #define CLOUD_WIDTH 12.0
@@ -20,5 +20,5 @@ void main() {
     gl_Position = gl_ModelViewProjectionMatrix * position;
 
     v_Distance = length(position);
-    v_Color = vec4(a_Color * u_Color, CLOUD_ALPHA) * gl_Color;
+    v_Color = vec4(a_Color * u_Color.rgb, u_Color.a * CLOUD_ALPHA);
 }

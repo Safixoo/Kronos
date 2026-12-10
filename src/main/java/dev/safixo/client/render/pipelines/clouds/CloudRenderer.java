@@ -5,12 +5,12 @@ import dev.safixo.client.render.gfx.buffer.GlVertexBuffer;
 import dev.safixo.client.render.gfx.state.GlFogTracker;
 import dev.safixo.client.render.gfx.vertex.GlVertexArrayObject;
 import dev.safixo.client.render.pipelines.terrain.cull.FrustumCuller;
-import dev.safixo.client.util.ColorBGRManager;
+import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.render.vertex.DefaultVertexFormats;
-import net.minecraft.block.Block;
+import dev.safixo.client.util.data.PrimitivesFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.ActiveRenderInfo;
@@ -32,36 +32,35 @@ import java.util.Arrays;
 import java.util.Comparator;
 
 import static dev.safixo.client.render.vertex.writers.CloudFormat.*;
-import static dev.safixo.client.util.ColorBGRManager.multiplyColor;
+import static dev.safixo.client.util.ColorBGR8.mulColor;
 
 public class CloudRenderer {
-	private static final int CLOUD_STRIDE = DefaultVertexFormats.CLOUD_FORMAT.getStride();
+	public static final int MAX_CELL_DISTANCE = 50;
 
-	private static final ResourceLocation CLOUD_TEXTURE = new ResourceLocation("textures/environment/clouds.png");
+	private static final int CLOUD_STRIDE = DefaultVertexFormats.CLOUD_FORMAT.getStride();
 	public static final int CLOUD_WIDTH = 12;
 	public static final int CLOUD_HEIGHT = 4;
 
-	private static final int CLOUD_BOTTOM_FACTOR = ColorBGRManager.normToFactor(0.7F);
-	private static final int CLOUD_X_FACTOR = ColorBGRManager.normToFactor(0.9F);
-	private static final int CLOUD_Z_FACTOR = ColorBGRManager.normToFactor(0.8F);
-
-	private static final int[] CLOUD_TEX_COLOR = new int[256 * 256];
-
-	private static GlVertexArrayObject VERTEX_ARRAY;
-	private static CloudProgram CLOUD_SHADER;
+	private static final int CLOUD_YN_FACTOR = ColorBGR8.normToFactor(0.7F);
+	private static final int CLOUD_X_FACTOR = ColorBGR8.normToFactor(0.9F);
+	private static final int CLOUD_Z_FACTOR = ColorBGR8.normToFactor(0.8F);
 
 	private static final int XP = Direction.EAST;
 	private static final int XN = Direction.WEST;
-
 	private static final int ZP = Direction.SOUTH;
 	private static final int ZN = Direction.NORTH;
 
-	public static final int MAX_CELL_DISTANCE = 50;
-
+	private static final int EMPTY_CLOUD = 0;
 	private static final short[] CELL_XY_DATA = new short[MathExt.square(MAX_CELL_DISTANCE * 2 + 1)];
 	private static final int[] MAX_DISTANCE_INDEX = new int[MAX_CELL_DISTANCE + 1];
 
-	private static final int EMPTY_CLOUD = 0;
+	private static CloudRenderer instance;
+
+	private final ResourceLocation cloudTexture = new ResourceLocation("textures/environment/clouds.png");
+	private final int[] cloudColors = new int[256 * 256];
+
+	private GlVertexArrayObject vertexArray;
+	private CloudProgram shader;
 
 	// Save a sorted array of indices that we can iterate to generate the perfectly sorted clouds, also ordered
 	// with distance so the fog distance check simplifies to simply stop the iteration after some index.
@@ -90,35 +89,40 @@ public class CloudRenderer {
 		}
 	}
 
-	private static void setupRender(World world, ResourceManager manager, float partialTick, int distance) {
+	private void setupRender(World world, ResourceManager manager, float partialTick, int distance, boolean inLiquid) {
 		Vec3 cloudColor = world.getCloudColour(partialTick);
 
 		float r = (float) cloudColor.xCoord;
 		float g = (float) cloudColor.yCoord;
 		float b = (float) cloudColor.zCoord;
 
-		VertexWriter.setCurrentInstance(VertexWriter.GLOBAL);
-		VertexWriter writer = VertexWriter.getCurrentInstance();
+		if (inLiquid) {
+			r *= 0.1F;
+			g *= 0.1F;
+			b *= 0.1F;
+		}
+
+		VertexWriter writer = VertexWriter.GLOBAL;
 
 		writer.reset();
 		writer.setQuadReceiver(DefaultVertexFormats.CLOUD_FORMAT);
 
-		if (VERTEX_ARRAY == null) {
-			VERTEX_ARRAY = new GlVertexArrayObject(DefaultVertexFormats.CLOUD_FORMAT);
+		if (this.vertexArray == null) {
+			this.vertexArray = new GlVertexArrayObject(DefaultVertexFormats.CLOUD_FORMAT);
 		}
 
-		if (CLOUD_SHADER == null) {
+		if (this.shader == null) {
 			processCloudTexture(manager);
-			CLOUD_SHADER = new CloudProgram();
+			this.shader = new CloudProgram();
 		}
 
-		CLOUD_SHADER.useProgram();
-		CLOUD_SHADER.uploadUniforms(r, g, b, distance);
+		this.shader.useProgram();
+		this.shader.uploadUniforms(r, g, b, inLiquid ? 0.35F : 1.0F, distance);
 	}
 
-	private static void clearState(VertexWriter writer) {
+	private void clearState(VertexWriter writer) {
 		writer.reset();
-		CLOUD_SHADER.disableProgram();
+		this.shader.disableProgram();
 	}
 
 	private static int getCloudTickCounter(RenderGlobal renderGlobal) {
@@ -126,17 +130,31 @@ public class CloudRenderer {
 	}
 
 	public static void renderCloudsFancy(float partialTick) {
+		if (instance == null) {
+			instance = new CloudRenderer();
+		}
+
+		instance.renderClouds(partialTick);
+	}
+
+	private static int getCellDistance(int renderDistance) {
+		int cellDistance = Math.max((int) (GlFogTracker.FOG_END / CLOUD_WIDTH), (renderDistance * 16) / CLOUD_WIDTH) - 1;
+		return Math.min(cellDistance + 3, MAX_CELL_DISTANCE);
+	}
+
+	public void renderClouds(float partialTick) {
 		Minecraft mc = Minecraft.getMinecraft();
 		WorldClient world = mc.theWorld;
 
 		Vec3 cameraPosition = ActiveRenderInfo.projectViewFromEntity(mc.renderViewEntity, partialTick);
 
-		int renderDistance = MathExt.getCanonicalRenderDistance(mc.gameSettings);
-		int cellDistance = Math.max((int) (GlFogTracker.FOG_END / CLOUD_WIDTH), (renderDistance * 16) / CLOUD_WIDTH) - 1;
-		cellDistance = Math.min(cellDistance + 3, MAX_CELL_DISTANCE);
+		int blockId = ActiveRenderInfo.getBlockIdAtEntityViewpoint(mc.theWorld, mc.renderViewEntity, partialTick);
+		boolean inLiquid = PrimitivesFlags.MATERIAL[blockId].isLiquid();
+
+		int cellDistance = getCellDistance(MathExt.getCanonicalRenderDistance(mc.gameSettings));
 
 		// Prepare for rendering the clouds.
-		CloudRenderer.setupRender(world, mc.getResourceManager(), partialTick, cellDistance);
+		this.setupRender(world, mc.getResourceManager(), partialTick, cellDistance, inLiquid);
 
 		EntityLivingBase player = mc.renderViewEntity;
 		float playerX = (float) MathExt.lerp(player.lastTickPosX, player.posX, partialTick);
@@ -148,8 +166,9 @@ public class CloudRenderer {
 		float cloudY = cloudHeight - playerY + 0.33F;
 		float cloudCameraY = cloudHeight - (float) cameraPosition.yCoord + 0.33F;
 
+		// Makes distance Y culling effective.
 		int maxDistance = (int) (MathExt.square(cellDistance) - MathExt.square(cloudY / CLOUD_WIDTH));
-		cellDistance = (int) Math.sqrt(maxDistance);
+		cellDistance = (int) Math.ceil(Math.sqrt(maxDistance));
 
 		int cloudTickCounter = getCloudTickCounter(mc.renderGlobal);
 		double tickPosition = cloudTickCounter + partialTick;
@@ -160,7 +179,7 @@ public class CloudRenderer {
 		int cloudIntX = MathExt.floor(cloudX); float cloudFracX = (float) (cloudX - cloudIntX);
 		int cloudIntZ = MathExt.floor(cloudZ); float cloudFracZ = (float) (cloudZ - cloudIntZ);
 
-		VertexWriter writer = VertexWriter.getCurrentInstance();
+		VertexWriter writer = VertexWriter.GLOBAL;
 		FrustumCuller.prepareCloudFrustum(cloudFracX, cloudY, cloudFracZ);
 
 		int insideIndex = getInsideIndex(cloudCameraY);
@@ -194,13 +213,13 @@ public class CloudRenderer {
 		return MAX_DISTANCE_INDEX[1];
 	}
 
-	private static void drawClouds(int vertices, float worldFracX, float viewY, float worldFracZ) {
+	private void drawClouds(int vertices, float worldFracX, float viewY, float worldFracZ) {
 		GL11.glDisable(GL11.GL_ALPHA_TEST);
 		GL11.glEnable(GL11.GL_BLEND);
 		GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
 
-		CLOUD_SHADER.setOffset(-worldFracX - MAX_CELL_DISTANCE, viewY, -worldFracZ - MAX_CELL_DISTANCE);
-		VERTEX_ARRAY.bind(ImprovedTessellator.getTessellator().getVertexBuffer());
+		this.shader.setOffset(-worldFracX - MAX_CELL_DISTANCE, viewY, -worldFracZ - MAX_CELL_DISTANCE);
+		this.vertexArray.bind(ImprovedTessellator.getTessellator().getVertexBuffer());
 
 		GlVertexBuffer vertexBuffer = ImprovedTessellator.getTessellator().getVertexBuffer();
 		vertexBuffer.draw(vertices, 0);
@@ -214,7 +233,7 @@ public class CloudRenderer {
 	// Meshes a colored voxel for each cell/texel of the cloud texture, in contrast Vanilla generates a giant
 	// tessellated mesh that covers all the texture in a way that only knowing the texture size it can
 	// generate a 3D model of the texture without having info of the texture data (just like item rendering).
-	private static void buildGeometry(VertexWriter writer, int cellDistance,
+	private void buildGeometry(VertexWriter writer, int cellDistance,
 									  float fracX, float fracZ, int cloudX, int cloudZ,
 									  int cloudCamX, int cloudCamZ, float viewY, int insideCellIndex) {
 		writer.ensureCapacity(CLOUD_STRIDE * 32768);
@@ -241,7 +260,7 @@ public class CloudRenderer {
 			int texU = (cellX + cloudX) & 0xFF;
 			int texV = (cellZ + cloudZ) & 0xFF;
 
-			int color = getCloudColor(texU, texV);
+			int color = this.getCloudColor(texU, texV);
 			long cellVertex = formatPosition(cellX, 0, cellZ);
 
 			cellX -= cloudDiffX;
@@ -256,7 +275,7 @@ public class CloudRenderer {
 
 			if (cellX < startX) { // back-face cull check
 				if ((visibleMask & (1 << XP)) != 0) {
-					long vertex = cellVertex | formatColor(multiplyColor(color, CLOUD_X_FACTOR));
+					long vertex = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_X_FACTOR));
 					// +X Face
 					writeCloudVertex(ptr, vertex + formatPosition(1, 0, 0)); ptr += CLOUD_STRIDE;
 					writeCloudVertex(ptr, vertex + formatPosition(1, CLOUD_HEIGHT, 0)); ptr += CLOUD_STRIDE;
@@ -264,7 +283,7 @@ public class CloudRenderer {
 					writeCloudVertex(ptr, vertex + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
 				}
 			} else if ((visibleMask & (1 << XN)) != 0) {
-				long vertex = cellVertex | formatColor(multiplyColor(color, CLOUD_X_FACTOR));
+				long vertex = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_X_FACTOR));
 				// -X Face
 				writeCloudVertex(ptr, vertex + formatPosition(0, 0, 1)); ptr += CLOUD_STRIDE;
 				writeCloudVertex(ptr, vertex + formatPosition(0, CLOUD_HEIGHT, 1)); ptr += CLOUD_STRIDE;
@@ -274,7 +293,7 @@ public class CloudRenderer {
 
 			if (cellZ < startZ) { // back-face cull check
 				if ((visibleMask & (1 << ZP)) != 0) {
-					long vertex = cellVertex | formatColor(multiplyColor(color, CLOUD_Z_FACTOR));
+					long vertex = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_Z_FACTOR));
 					// +Z Face
 					writeCloudVertex(ptr, vertex + formatPosition(0, 0, 1)); ptr += CLOUD_STRIDE;
 					writeCloudVertex(ptr, vertex + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
@@ -282,7 +301,7 @@ public class CloudRenderer {
 					writeCloudVertex(ptr, vertex + formatPosition(0, CLOUD_HEIGHT, 1)); ptr += CLOUD_STRIDE;
 				}
 			} else if ((visibleMask & (1 << ZN)) != 0) {
-				long vertex = cellVertex | formatColor(multiplyColor(color, CLOUD_Z_FACTOR));
+				long vertex = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_Z_FACTOR));
 				// -Z Face
 				writeCloudVertex(ptr, vertex + formatPosition(0, CLOUD_HEIGHT, 0)); ptr += CLOUD_STRIDE;
 				writeCloudVertex(ptr, vertex + formatPosition(1, CLOUD_HEIGHT, 0)); ptr += CLOUD_STRIDE;
@@ -298,7 +317,7 @@ public class CloudRenderer {
 				writeCloudVertex(ptr, vertex + formatPosition(1, CLOUD_HEIGHT, 0)); ptr += CLOUD_STRIDE;
 				writeCloudVertex(ptr, vertex + formatPosition(0, CLOUD_HEIGHT, 0)); ptr += CLOUD_STRIDE;
 			} else {
-				long vertex = cellVertex | formatColor(multiplyColor(color, CLOUD_BOTTOM_FACTOR));
+				long vertex = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_YN_FACTOR));
 				writeCloudVertex(ptr, vertex); ptr += CLOUD_STRIDE;
 				writeCloudVertex(ptr, vertex + formatPosition(1, 0, 0)); ptr += CLOUD_STRIDE;
 				writeCloudVertex(ptr, vertex + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
@@ -317,7 +336,7 @@ public class CloudRenderer {
 
 	// Generates all inside faces in a way that they don't get discarded by gl back-face culling, also some extra bottom
 	// and top faces for the inside cells.
-	private static long buildCenterCells(long ptr, int worldFloorX, int worldFloorZ, float viewY, int index) {
+	private long buildCenterCells(long ptr, int worldFloorX, int worldFloorZ, float viewY, int index) {
 		int cellData = CELL_XY_DATA[index];
 
 		int cellX = cellData >>> 8;
@@ -325,7 +344,7 @@ public class CloudRenderer {
 
 		int width = (cellX + worldFloorX) & 0xFF;
 		int height = (cellZ + worldFloorZ) & 0xFF;
-		int color = getCloudColor(width, height);
+		int color = this.getCloudColor(width, height);
 
 		if (color == EMPTY_CLOUD) {
 			return 0L;
@@ -340,13 +359,13 @@ public class CloudRenderer {
 		writeCloudVertex(ptr, vertexYP + formatPosition(1, CLOUD_HEIGHT, 1)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexYP + formatPosition(0, CLOUD_HEIGHT, 1)); ptr += CLOUD_STRIDE;
 		// -Y Face.
-		long vertexYN = cellVertex | formatColor(multiplyColor(color, CLOUD_BOTTOM_FACTOR));
+		long vertexYN = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_YN_FACTOR));
 		writeCloudVertex(ptr, vertexYN + formatPosition(0, 0, 1)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexYN + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexYN + formatPosition(1, 0, 0)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexYN + formatPosition(0, 0, 0)); ptr += CLOUD_STRIDE;
 
-		long vertexZ = cellVertex | formatColor(multiplyColor(color, CLOUD_Z_FACTOR));
+		long vertexZ = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_Z_FACTOR));
 		// -Z Face
 		writeCloudVertex(ptr, vertexZ + formatPosition(0, 0, 0)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexZ + formatPosition(1, 0, 0)); ptr += CLOUD_STRIDE;
@@ -358,7 +377,7 @@ public class CloudRenderer {
 		writeCloudVertex(ptr, vertexZ + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexZ + formatPosition(0, 0, 1)); ptr += CLOUD_STRIDE;
 
-		long vertexX = cellVertex | formatColor(multiplyColor(color, CLOUD_X_FACTOR));
+		long vertexX = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_X_FACTOR));
 		// +X Face
 		writeCloudVertex(ptr, vertexX + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
 		writeCloudVertex(ptr, vertexX + formatPosition(1, CLOUD_HEIGHT, 1)); ptr += CLOUD_STRIDE;
@@ -377,7 +396,7 @@ public class CloudRenderer {
 			writeCloudVertex(ptr, vertex + formatPosition(1, CLOUD_HEIGHT, 0)); ptr += CLOUD_STRIDE;
 			writeCloudVertex(ptr, vertex + formatPosition(0, CLOUD_HEIGHT, 0));
 		} else {
-			long vertex = cellVertex | formatColor(multiplyColor(color, CLOUD_BOTTOM_FACTOR));
+			long vertex = cellVertex | formatColor(ColorBGR8.mulColor(color, CLOUD_YN_FACTOR));
 			writeCloudVertex(ptr, vertex); ptr += CLOUD_STRIDE;
 			writeCloudVertex(ptr, vertex + formatPosition(1, 0, 0)); ptr += CLOUD_STRIDE;
 			writeCloudVertex(ptr, vertex + formatPosition(1, 0, 1)); ptr += CLOUD_STRIDE;
@@ -391,12 +410,12 @@ public class CloudRenderer {
 		return x << 8 | y;
 	}
 
-	private static int getCloudColor(int x, int y) {
-		return CLOUD_TEX_COLOR[getCloudIndex(x, y)];
+	private int getCloudColor(int x, int y) {
+		return this.cloudColors[getCloudIndex(x, y)];
 	}
 
-	private static void processCloudTexture(ResourceManager manager) {
-		Resource resource = manager.getResource(CLOUD_TEXTURE);
+	private void processCloudTexture(ResourceManager manager) {
+		Resource resource = manager.getResource(this.cloudTexture);
 		InputStream inputStream = resource.getInputStream();
 		BufferedImage texture;
 
@@ -420,7 +439,7 @@ public class CloudRenderer {
 				int alpha = color >>> 24;
 
 				if (alpha < alphaThreshold) {
-					CLOUD_TEX_COLOR[colorInd] = EMPTY_CLOUD;
+					this.cloudColors[colorInd] = EMPTY_CLOUD;
 					continue;
 				}
 
@@ -436,7 +455,7 @@ public class CloudRenderer {
 					visibleBits |= neighborAlpha < alphaThreshold ? (1 << dir) : 0;
 				}
 
-				CLOUD_TEX_COLOR[colorInd] = color & 0xFFFFFF | visibleBits << 24;
+				this.cloudColors[colorInd] = color & 0xFFFFFF | visibleBits << 24;
 			}
 		}
 	}

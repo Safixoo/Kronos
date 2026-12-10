@@ -6,13 +6,14 @@ import dev.safixo.client.render.pipelines.terrain.SectionRender;
 import dev.safixo.client.render.pipelines.terrain.SectionSet;
 import dev.safixo.client.render.pipelines.terrain.WorldManager;
 import dev.safixo.client.render.pipelines.terrain.cull.CullerQueue;
+import dev.safixo.client.render.pipelines.terrain.meshing.builders.VoxelMesher;
+import dev.safixo.client.render.pipelines.terrain.meshing.builders.VoxelMesherCenter;
 import dev.safixo.client.render.pipelines.terrain.meshing.data.FakeInlinedBiome;
 import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.ModelColorizer;
 import dev.safixo.client.render.pipelines.terrain.meshing.task.SectionResult;
 import dev.safixo.client.render.pipelines.terrain.meshing.task.SectionTask;
 import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
-import dev.safixo.client.render.pipelines.terrain.region.RegionRender;
 import dev.safixo.client.render.vertex.DefaultVertexFormats;
 import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.util.MathExt;
@@ -22,7 +23,6 @@ import dev.safixo.client.util.data.CameraData;
 import dev.safixo.client.util.data.PrimitivesFlags;
 import dev.safixo.client.util.memory.MemoryReference;
 import dev.safixo.core.hooks.AsyncBlockHook;
-import dev.safixo.core.hooks.RenderGlobalHook;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.profiler.Profiler;
@@ -39,8 +39,11 @@ public class MesherManager {
 
 	private final VertexWriter[] writers = new VertexWriter[MeshDirection.COUNT + 1];
 
-	private final Vec3Pool vecPool = new Vec3Pool(300, 3000);
 	private final ModelColorizer colorizer = new ModelColorizer();
+	private final VoxelMesher voxelMesher = new VoxelMesher(this.colorizer);
+	private final VoxelMesherCenter voxelCenterMesher = new VoxelMesherCenter(this.colorizer);
+
+	private final Vec3Pool vecPool = new Vec3Pool(300, 3000);
 	private final FakeInlinedBiome inlinedBiome = new FakeInlinedBiome(Integer.MAX_VALUE);
 
 	private final ObjectPooler<SectionCache> caches = new ObjectPooler<>(new ObjectPooler.ObjectFactory<SectionCache>() {
@@ -50,7 +53,7 @@ public class MesherManager {
 		}
 	}, WorldManager.MAX_TASK_CONCURRENTLY * 2);
 
-	private final MesherRunnable mesherRunnable = new MesherRunnable(this.vecPool);
+	private final MesherRunnable mesherRunnable = new MesherRunnable(this.voxelCenterMesher, this.voxelMesher, this.vecPool);
 	private final Thread meshThread;
 
 	private long lastFrameNano, lastFrameBuildTime, lerpFrameBudget;
@@ -85,7 +88,6 @@ public class MesherManager {
 		profiler.startSection("select_tasks");
 
 		SectionSet sectionSet = manager.getSectionSet();
-		PrimitivesFlags.processLeavesSolid();
 
 		long current = System.nanoTime();
 		long budget = this.calculateFrameBudgetNs(current, partialTick);
@@ -184,10 +186,7 @@ public class MesherManager {
 				this.memoryRefs.add(result.getSolidWriter().getNullableMemRef());
 			}
 
-			if (task.taskId != this.currentTaskId) {
-				result.delete();
-				continue;
-			}
+			this.caches.push(task.cache);
 
 			if (task.taskType == SectionTask.TaskType.IMPORTANT) {
 				this.importantTasksWaiting--;
@@ -196,12 +195,11 @@ public class MesherManager {
 			SectionRender section = task.section;
 			SectionSet sectionSet = manager.getSectionSet();
 
-			if (sectionSet.isInBounds(section.blockX >> 4, section.blockZ >> 4)) {
+			if (task.taskId == this.currentTaskId && sectionSet.isInBounds(section.blockX >> 4, section.blockZ >> 4)) {
 				task.section.sendBuildResult(manager, result);
 			} else {
 				result.delete();
 			}
-			this.caches.push(task.cache);
 		}
 
 		StagingBuffer.getInstance().flushAllCopies();

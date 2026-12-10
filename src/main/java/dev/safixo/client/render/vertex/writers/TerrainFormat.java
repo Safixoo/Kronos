@@ -23,11 +23,13 @@ public class TerrainFormat extends GlVertexFormat {
 		super(vertexProperties);
 	}
 
-	@Override
-	public int writeQuad(Quad quad, long ptr) {
+	public int writeQuad(Quad quad, boolean flip, long ptr) {
 		int offset = 0;
 
-		for (int i = 0; i < 4; i++) {
+		int flipIndex = flip ? 3 : 0;
+
+		for (int j = 0; j < 4; j++) {
+			int i = (j + flipIndex) & 3;
 			writeTerrainVertex(ptr + offset, quad.getX(i), quad.getY(i), quad.getZ(i), quad.getU(i), quad.getV(i), quad.getColor(i), quad.getLight(i));
 			offset += this.getStride();
 		}
@@ -36,25 +38,30 @@ public class TerrainFormat extends GlVertexFormat {
 	}
 
 	@Override
+	public int writeQuad(Quad quad, long ptr) {
+		return this.writeQuad(quad, false, ptr);
+	}
+
+	@Override
 	public void writeVertex(VertexWriter writer, float x, float y, float z, long ptr) {
 	}
 
 	private static int extractRadiusPos(float pos) {
-		return (int) ((pos + RADIUS) * TerrainFormat.SCALE) & 0x1FFFFF;
+		return (int) ((pos + RADIUS) * TerrainFormat.SCALE);
 	}
 
 	private static int extractPos(float pos) {
 		return (int) (pos * TerrainFormat.SCALE) & 0x1FFFFF;
 	}
 
-	private static long processUv(float u, float v) {
+	public static int joinUv(float u, float v) {
 		int ui = deNormalizeTexCoordinate(u);
 		int vi = deNormalizeTexCoordinate(v);
-		return (ui | (long) vi << 16);
+		return (ui | vi << 16);
 	}
 
-	private static long processUv(int ui, int vi) {
-		return (ui | (long) vi << 16);
+	public static int joinUv(int ui, int vi) {
+		return (ui | vi << 16);
 	}
 
 	public static int deNormalizeTexCoordinate(float a) {
@@ -94,25 +101,20 @@ public class TerrainFormat extends GlVertexFormat {
 
 	public static void writeTerrainVertex(long ptr, float x, float y, float z, float u, float v, int color, int light) {
 		long position = transformPosition(x, y, z);
-		long uv = processUv(u, v);
+		int uv = joinUv(u, v);
 
 		writeTerrainVertex(ptr, position, uv, color, light);
 	}
 
-	public static void writeTerrainVertex(long ptr, long position, int u, int v, int color, int light) {
-		long uv = processUv(u, v);
-		writeTerrainVertex(ptr, position, uv, color, light);
-	}
-
-	public static void writeTerrainVertex(long ptr, long position, long uv, int color, int light) {
+	public static void writeTerrainVertex(long ptr, long position, int uv, int color, int light) {
 		UnsafeUtil.memPutLong(ptr, position);
 		UnsafeUtil.memPutLong(ptr + 8, uv | (color & 0xFFFFFFL) << 32 | (long) compressLightmap(light) << 56);
 	}
 
 	// skylight << 20 | blocklight << 4
 	public static int compressLightmap(int lightmap) {
-		int skyLight4 = (lightmap >>> 20) & 0xF;
-		int blockLight4 = (lightmap & 0xF0);
+		int skyLight4 = lightmap >>> 20;
+		int blockLight4 = lightmap & 0xF0;
 
 		return skyLight4 | blockLight4;
 	}

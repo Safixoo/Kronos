@@ -115,9 +115,9 @@ public class BSPReader {
 		int[] stack = this.stack;
 		int[] quadIndices = this.quadIndices;
 
-		for (int i = 0; i < 3; i++) {
-			this.currentEye[i] = eye[i];
-		}
+		this.currentEye[0] = eye[0];
+		this.currentEye[1] = eye[1];
+		this.currentEye[2] = eye[2];
 
 		this.quadListIndex = 0;
 		this.traverseBackFront(stack, quadIndices, this.currentEye);

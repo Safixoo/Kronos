@@ -83,7 +83,6 @@ public class StagingBuffer {
 		int currentWriteOffset = 0;
 		int currentSize = 0;
 
-		ByteBuffer currentBuffer = null;
 		long currentAddress = 0;
 
 		// ugly way of collapsing contiguous uploads to avoid commands and binds.
@@ -97,34 +96,27 @@ public class StagingBuffer {
 			boolean contiguous = target == currentTarget && writeOffset == currentWriteOffset + currentSize && address == currentAddress + currentSize;
 			if (!contiguous) {
 				if (currentSize != 0) {
-					this.addUpload(currentBuffer, currentTarget, currentWriteOffset, currentSize);
-					currentBuffer = null;
+					this.addUpload(currentAddress, currentTarget, currentWriteOffset, currentSize);
+					currentSize = 0;
 				}
 				currentTarget = target;
 				currentWriteOffset = writeOffset;
-				currentSize = size;
-
 				currentAddress = address;
-
-				if (currentBuffer == null) {
-					currentBuffer = alloc.pending;
-				}
-			} else {
-				currentSize += size;
 			}
+			currentSize += size;
 		}
 
 		if (currentSize != 0) {
-			this.addUpload(currentBuffer, currentTarget, currentWriteOffset, currentSize);
+			this.addUpload(currentAddress, currentTarget, currentWriteOffset, currentSize);
 		}
 
 		this.stagingBuffer.bufferData(this.uploadBuffer.getNioPtr(), 0, this.uploadBuffer.offset);
 		this.uploadBuffer.offset = 0;
 	}
 
-	void addUpload(ByteBuffer buffer, int target, int writeOffset, int size) {
+	void addUpload(long ptr, int target, int writeOffset, int size) {
 		this.uploadBuffer.ensureCapacity(size);
-		UnsafeUtil.memCopy(MemoryUtil.getAddress(buffer), this.uploadBuffer.getPtr() + this.uploadBuffer.offset, size);
+		UnsafeUtil.memCopy(ptr, this.uploadBuffer.ptr + this.uploadBuffer.offset, size);
 
 		this.pendingUploads.add(new PendingUpload(target, this.uploadBuffer.offset, writeOffset, size));
 		this.uploadBuffer.offset += size;
@@ -139,47 +131,17 @@ public class StagingBuffer {
 			GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, upload.target);
 			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, upload.readOffset, upload.writeOffset, upload.size);
 		}
+
+		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+		GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
+
+//		for (PendingAllocation alloc : this.pendingAllocations) {
+//			GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, alloc.bufferTarget.getHandle());
+//			GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, alloc.writeOffset, alloc.pending);
+//		}
+
 		this.pendingUploads.clear();
 		this.pendingAllocations.clear();
-
-//		int currentTarget = -1;
-//		int currentWriteOffset = 0;
-//		int currentSize = 0;
-//
-//		ByteBuffer currentBuffer = null;
-//		long currentAddress = 0;
-//
-//		// ugly way of collapsing contiguous uploads to avoid commands and binds.
-//		for (PendingAllocation alloc : this.pendingAllocations) {
-//			int target = alloc.bufferTarget.getHandle();
-//			int writeOffset = alloc.writeOffset;
-//			int size = alloc.allocationInfo.size;
-//
-//			long address = MemoryUtil.getAddress(alloc.pending);
-//
-//			boolean contiguous = target == currentTarget && writeOffset == currentWriteOffset + currentSize && address == currentAddress + currentSize;
-//			if (!contiguous) {
-//				if (currentSize != 0) {
-//					this.upload(currentBuffer, currentTarget, currentWriteOffset, currentSize);
-//					currentBuffer = null;
-//				}
-//				currentTarget = target;
-//				currentWriteOffset = writeOffset;
-//				currentSize = size;
-//
-//				currentAddress = address;
-//
-//				if (currentBuffer == null) {
-//					currentBuffer = alloc.pending;
-//				}
-//			} else {
-//				currentSize += size;
-//			}
-//		}
-//
-//		if (currentSize != 0) {
-//			this.upload(currentBuffer, currentTarget, currentWriteOffset, currentSize);
-//		}
 	}
 
 	int compare(PendingAllocation a, PendingAllocation b) {
@@ -300,6 +262,8 @@ public class StagingBuffer {
 			this.uploadBuffer.delete();
 			this.uploadBuffer = null;
 		}
+		this.pendingAllocations.clear();
+		this.pendingUploads.clear();
 	}
 
 	static class PendingAllocation {

@@ -95,6 +95,7 @@ public class ClientChunkListener extends ChunkProviderClient {
 	// created, send the notice to the client that it should consider it for rendering.
 	private void testNeighborArea(int currentIndex, boolean erase) {
 		Chunk chunk = this.chunkMap.getChunk(currentIndex);
+		Minecraft mc = Minecraft.getMinecraft();
 
 		for (int x = chunk.xPosition - 1; x <= chunk.xPosition + 1; x++) {
 			for (int z = chunk.zPosition - 1; z <= chunk.zPosition + 1; z++) {
@@ -127,13 +128,17 @@ public class ClientChunkListener extends ChunkProviderClient {
 				}
 
 				if (this.chunkMap.getAdjacentMask(currentIndex) == 0b111_111_111 && prevCurrentMask != 0b111_111_111) {
-					WorldManager manager = WorldManager.getCurrentInstance();
-					manager.loadChunk(chunk.xPosition, chunk.zPosition);
+					if (!mc.skipRenderWorld) {
+						WorldManager manager = WorldManager.getCurrentInstance();
+						manager.loadChunk(chunk.xPosition, chunk.zPosition);
+					}
 				}
 
 				if (this.chunkMap.getAdjacentMask(neighborIndex) == 0b111_111_111 && prevNeighborMask != 0b111_111_111) {
-					WorldManager manager = WorldManager.getCurrentInstance();
-					manager.loadChunk(chunk.xPosition, chunk.zPosition);
+					if (!mc.skipRenderWorld) {
+						WorldManager manager = WorldManager.getCurrentInstance();
+						manager.loadChunk(chunk.xPosition, chunk.zPosition);
+					}
 				}
 			}
 		}

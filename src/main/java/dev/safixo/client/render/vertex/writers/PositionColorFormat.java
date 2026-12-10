@@ -19,7 +19,7 @@ public class PositionColorFormat extends GlVertexFormat {
 
 	@Override
 	public void writeVertex(VertexWriter writer, float x, float y, float z, long ptr) {
-		writeVertex(ptr, x, y, z, writer.color);
+		writeVertex(ptr, x, y, z, writer.getColor());
 	}
 
 	public static void writeVertex(long ptr, float x, float y, float z, int color) {

@@ -4,11 +4,8 @@ import dev.safixo.client.render.gfx.buffer.GlVertexBuffer;
 import dev.safixo.client.render.gfx.state.GlDrawTracker;
 import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.util.MathExt;
-import dev.safixo.client.util.data.PrimitivesFlags;
 import dev.safixo.client.util.memory.NativeBuffer;
 import dev.safixo.client.util.memory.UnsafeUtil;
-import dev.safixo.core.hooks.AsyncBlockHook;
-import dev.safixo.core.hooks.VertexRedirector;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceArrayMap;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
@@ -39,24 +36,23 @@ public class ImprovedTessellator extends Tessellator {
 	public static final int VERTEX_NORMAL = 0b0001;
 	public static final int VERTEX_LIGHT  = 0b0100;
 
-	private VertexWriter current;
+	private boolean disabledColor;
 	private final int[] vertexArrays = new int[0b1111 + 1];
 	private int drawMode;
 
 	private final DrawStateRecorder drawRecorder = new DrawStateRecorder();
 	private GlVertexBuffer vertexBuffer;
+	private VertexWriter current;
 
 	private int capacity, lastOffset;
 	private long vertexPtr;
 	private ByteBuffer vertexPtrNio;
 
-	private boolean disabledColor;
 	public long headPtr, upperBoundCapacity;
 
-	public int flags;
-
-	public int color, light, normal;
 	public double dx, dy, dz;
+	public float u, v;
+	public int flags, color, light, normal;
 
 	static {
 		Tessellator.instance = getTessellator();
@@ -92,10 +88,6 @@ public class ImprovedTessellator extends Tessellator {
 		}
 
 		return this.vertexBuffer;
-	}
-
-	public void setCurrentVertexWriter(VertexWriter writer) {
-		this.current = writer;
 	}
 
 	public static ImprovedTessellator getTessellator() {
@@ -181,6 +173,13 @@ public class ImprovedTessellator extends Tessellator {
 	public int draw() {
 		int byteCount = (int) (this.headPtr - this.vertexPtr) - this.lastOffset;
 
+		if (byteCount == 0) {
+			this.flags = 0;
+			this.disabledColor = false;
+
+			return 0;
+		}
+
 		if (FrameDebug.DEBUG_DRAWS) {
 			FrameDebug.DRAW_CALLS_REQUESTED++;
 			FrameDebug.VERTICES += byteCount / STRIDES[this.flags];
@@ -250,33 +249,26 @@ public class ImprovedTessellator extends Tessellator {
 			this.flushState();
 		}
 
+		this.dx = 0;
+		this.dy = 0;
+		this.dz = 0;
+
 		this.drawMode = drawMode;
 		this.flags = 0;
 	}
 
 	@Override
 	public void setTextureUV(double u, double v) {
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.setTextureUV(this.current, u, v);
-			return;
-		}
+		this.u = (float) u;
+		this.v = (float) v;
 
 		this.flags |= VERTEX_UV;
-		long ptr = this.headPtr;
-
-		UnsafeUtil.memPutFloat(ptr + 12, (float) u);
-		UnsafeUtil.memPutFloat(ptr + 16, (float) v);
 	}
 
 	@Override
 	public void setBrightness(int light) {
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.setLight(this.current, light);
-			return;
-		}
-
-		this.flags |= VERTEX_LIGHT;
 		this.light = light;
+		this.flags |= VERTEX_LIGHT;
 	}
 
 	@Override
@@ -311,95 +303,72 @@ public class ImprovedTessellator extends Tessellator {
 			this.color = r << 24 | g << 16 | b << 8 | a;
 		}
 
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.setColor(this.current, this.color);
-			return;
+		this.flags |= VERTEX_COLOR;
+	}
+
+	public void writeVertex(double x, double y, double z) {
+		long ptr = this.headPtr;
+		int flags = this.flags;
+
+		float xp = (float) (x + this.dx);
+		float yp = (float) (y + this.dy);
+		float zp = (float) (z + this.dz);
+
+		UnsafeUtil.memPutFloat(ptr, xp); ptr += 4;
+		UnsafeUtil.memPutFloat(ptr, yp); ptr += 4;
+		UnsafeUtil.memPutFloat(ptr, zp); ptr += 4;
+
+		ptr += flags & VERTEX_UV;
+
+		if ((flags & VERTEX_COLOR) != 0) {
+			UnsafeUtil.memPutInt(ptr, this.color);
+			ptr += 4;
+		}
+		if ((flags & VERTEX_NORMAL) != 0) {
+			UnsafeUtil.memPutInt(ptr, this.normal);
+			ptr += 4;
+		}
+		if ((flags & VERTEX_LIGHT) != 0) {
+			UnsafeUtil.memPutInt(ptr, this.light);
+			ptr += 4;
 		}
 
-		this.flags |= VERTEX_COLOR;
+		this.headPtr = ptr;
 	}
 
 	@Override
 	public void addVertexWithUV(double x, double y, double z, double u, double v) {
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.addVertexWithUV(this.current, x, y, z, u, v);
-			return;
+		if (this.current == null) {
+			if (this.headPtr >= this.upperBoundCapacity) {
+				this.resize();
+			}
+
+			this.flags |= VERTEX_UV;
+			UnsafeUtil.memPutFloat(this.headPtr + 12, (float) u);
+			UnsafeUtil.memPutFloat(this.headPtr + 16, (float) v);
+
+			this.writeVertex(x, y, z);
+		} else {
+			this.current.addVertexToQuad(x, y, z, (float) u, (float) v);
 		}
-
-		this.flags |= VERTEX_UV;
-
-		if (this.headPtr >= this.upperBoundCapacity) {
-			this.resize();
-		}
-
-		long ptr = this.headPtr;
-		int flags = this.flags;
-
-		float xP = (float) (x + this.dx);
-		float yP = (float) (y + this.dy);
-		float zP = (float) (z + this.dz);
-
-		UnsafeUtil.memPutFloat(ptr, xP); ptr += 4;
-		UnsafeUtil.memPutFloat(ptr, yP); ptr += 4;
-		UnsafeUtil.memPutFloat(ptr, zP); ptr += 4;
-
-		UnsafeUtil.memPutFloat(ptr, (float) u); ptr += 4;
-		UnsafeUtil.memPutFloat(ptr, (float) v); ptr += 4;
-
-		if ((flags & VERTEX_COLOR) != 0) {
-			UnsafeUtil.memPutInt(ptr, this.color);
-			ptr += 4;
-		}
-		if ((flags & VERTEX_NORMAL) != 0) {
-			UnsafeUtil.memPutInt(ptr, this.normal);
-			ptr += 4;
-		}
-		if ((flags & VERTEX_LIGHT) != 0) {
-			UnsafeUtil.memPutInt(ptr, this.light);
-			ptr += 4;
-		}
-
-		this.headPtr = ptr;
 	}
 
 	@Override
 	public void addVertex(double x, double y, double z) {
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.addVertex(this.current, x, y, z);
-			return;
+		if (this.current == null) {
+			if (this.headPtr >= this.upperBoundCapacity) {
+				this.resize();
+			}
+
+			if ((this.flags & VERTEX_UV) != 0) {
+				UnsafeUtil.memPutFloat(this.headPtr + 12, this.u);
+				UnsafeUtil.memPutFloat(this.headPtr + 16, this.v);
+			}
+
+			this.writeVertex(x, y, z);
+		} else {
+			this.current.addVertexToQuad(x, y, z, this.u, this.v);
 		}
-
-		if (this.headPtr >= this.upperBoundCapacity) {
-			this.resize();
-		}
-
-		long ptr = this.headPtr;
-		int flags = this.flags;
-
-		float xP = (float) (x + this.dx);
-		float yP = (float) (y + this.dy);
-		float zP = (float) (z + this.dz);
-
-		UnsafeUtil.memPutFloat(ptr, xP); ptr += 4;
-		UnsafeUtil.memPutFloat(ptr, yP); ptr += 4;
-		UnsafeUtil.memPutFloat(ptr, zP); ptr += 4;
-
-		ptr += (flags & VERTEX_UV);
-
-		if ((flags & VERTEX_COLOR) != 0) {
-			UnsafeUtil.memPutInt(ptr, this.color);
-			ptr += 4;
-		}
-		if ((flags & VERTEX_NORMAL) != 0) {
-			UnsafeUtil.memPutInt(ptr, this.normal);
-			ptr += 4;
-		}
-		if ((flags & VERTEX_LIGHT) != 0) {
-			UnsafeUtil.memPutInt(ptr, this.light);
-			ptr += 4;
-		}
-
-		this.headPtr = ptr;
 	}
 
 	@Override
@@ -428,22 +397,11 @@ public class ImprovedTessellator extends Tessellator {
 	@Override
 	public void setNormal(float normalX, float normalY, float normalZ) {
 		this.normal = MathExt.packedNormal(normalX, normalY, normalZ);
-
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.setNormal(this.current, this.normal);
-			return;
-		}
-
 		this.flags |= VERTEX_NORMAL;
 	}
 
 	@Override
 	public void setTranslation(double offX, double offY, double offZ) {
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.setOffset(this.current, offX, offY, offZ);
-			return;
-		}
-
 		this.dx = offX;
 		this.dy = offY;
 		this.dz = offZ;
@@ -451,13 +409,12 @@ public class ImprovedTessellator extends Tessellator {
 
 	@Override
 	public void addTranslation(float offX, float offY, float offZ) {
-		if (PrimitivesFlags.REDIRECT_DRAWING || AsyncBlockHook.isAsync()) {
-			VertexRedirector.addOffset(this.current, offX, offY, offZ);
-			return;
-		}
-
 		this.dx += offX;
 		this.dy += offY;
 		this.dz += offZ;
+	}
+
+	public void setVertexRedirector(VertexWriter writer) {
+		this.current = writer;
 	}
 }

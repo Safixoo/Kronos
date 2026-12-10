@@ -28,7 +28,7 @@ public class WorldManager {
 	private static final boolean DELETE_SHADERS = false;
 
 	public static final int MAX_FULL_UPDATES = 7;
-	public static final int MAX_UPDATES_TRIES = 128;
+	public static final int MAX_UPDATES_TRIES = 64;
 	public static final int MAX_TASK_CONCURRENTLY = 7;
 
 	private static final Item DEBUG_ITEM = null;
@@ -146,6 +146,7 @@ public class WorldManager {
 
 		StagingBuffer.deleteInstance();
 
+		this.terrainDirty = true;
 		this.mesherManager.clear();
 		this.regionManager.clear();
 	}
@@ -163,9 +164,10 @@ public class WorldManager {
 		FrustumCuller.addFractToCamera(this.camera.fractX, this.camera.fractY, this.camera.fractZ);
 		Profiler profiler = Minecraft.getMinecraft().mcProfiler;
 
-		if (this.renderDistance != renderDistance || worldChanged) {
+		if (this.worldObj != world || this.renderDistance != renderDistance || worldChanged) {
 			this.renderDistance = renderDistance;
 			this.worldObj = world;
+			worldChanged = true;
 		}
 
 		profiler.endStartSection("setup_sections");
@@ -183,6 +185,8 @@ public class WorldManager {
 
 			this.graphCuller.resetRegionCounters(this.regionManager);
 			this.graphCuller.updateRenderList(this, this.camera);
+			this.graphCuller.iterateVisibleSections(this.sectionSet, this.camera);
+
 			this.graphUpdated = true;
 		} else {
 			this.graphUpdated = false;

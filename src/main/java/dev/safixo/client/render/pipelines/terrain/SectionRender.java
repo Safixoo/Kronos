@@ -74,6 +74,11 @@ public class SectionRender {
 		result.delete();
 
 		this.uploadAllTileEntities(manager, result);
+
+		// Don't overwrite current dirty state.
+		int sectionFlags = this.sectionSet.getSection(this.blockX >> 4, this.blockY >> 4, this.blockZ >> 4);
+		this.flags = SectionFlags.setDirty(this.flags, SectionFlags.isDirty(sectionFlags));
+
 		this.sendFlagsToSet();
 	}
 

@@ -1,14 +1,11 @@
 package dev.safixo.client.render.pipelines.terrain.meshing.builders;
 
-import dev.safixo.client.render.pipelines.terrain.meshing.data.Quad;
 import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.ModelColorizer;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.LightPipeline;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.data.QuadLightData;
-import dev.safixo.client.render.pipelines.terrain.sorting.BSPWriter;
-import dev.safixo.client.render.vertex.TerrainQuadInterceptor;
 import dev.safixo.client.render.vertex.VertexWriter;
-import dev.safixo.client.util.ColorBGRManager;
+import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.data.PrimitivesFlags;
@@ -98,7 +95,7 @@ public class FluidMesher {
 		int blockId = cache.getBlockId(x, y, z);
 		Material material = PrimitivesFlags.MATERIAL[blockId];
 
-		return !(material != block.blockMaterial && (side == Direction.UP || !PrimitivesFlags.SOLID[blockId]));
+		return !(material != block.blockMaterial && (side == Direction.UP || !PrimitivesFlags.isFullBlock(blockId)));
 	}
 
 	public void render(VertexWriter writer, LightPipeline pipeline, SectionCache cache, BlockFluid block, int x, int y, int z) {
@@ -117,8 +114,8 @@ public class FluidMesher {
 			return;
 		}
 
-		ModelColorizer colorizer = cache.getColorizer();
-		int color = ColorBGRManager.rgbToBgr(colorizer.getColor(cache, x, y, z, block));
+		// The color is not something to care about now, as it is decided later in TerrainQuadInterceptor
+		this.setColor(writer, 0x0);
 
 		float fluidHeight = this.fluidHeight(cache, block, x, y, z);
 		float northWestHeight, southWestHeight, southEastHeight, northEastHeight;
@@ -188,8 +185,6 @@ public class FluidMesher {
 				|| southWestHeight > northWestHeight && southWestHeight > southEastHeight
 				|| southWestHeight < northWestHeight && southWestHeight < southEastHeight;
 
-			this.setColor(writer, color);
-
 			if (creaseNorthEastSouthWest) {
 				this.setVertex(writer, 1.0F, northEastHeight, 0.0f, u4, v4);
 				this.setVertex(writer, 0.0f, northWestHeight, 0.0f, u1, v1);
@@ -210,8 +205,6 @@ public class FluidMesher {
 			float maxU = sprite.getMaxU();
 			float minV = sprite.getMinV();
 			float maxV = sprite.getMaxV();
-
-			this.setColor(writer, color);
 
 			this.setVertex(writer, 0.0f, yOffset, 1.0F, minU, maxV);
 			this.setVertex(writer, 0.0f, yOffset, 0.0f, minU, minV);
@@ -284,8 +277,6 @@ public class FluidMesher {
 			float v2 = getV(sprite, (1.0F - c2) * 0.5F);
 			float v3 = getV(sprite, 0.5F);
 
-			this.setColor(writer, color);
-
 			this.setVertex(writer, x2, c2, z2, u2, v2);
 			this.setVertex(writer, x2, yOffset, z2, u2, v3);
 			this.setVertex(writer, x1, yOffset, z1, u1, v3);
@@ -298,7 +289,7 @@ public class FluidMesher {
 	}
 
 	private void setColor(VertexWriter writer, int color) {
-		writer.color = color;
+		writer.setColor(color);
 	}
 
 	static float getU(TextureAtlasSprite sprite, float t) {
@@ -310,10 +301,7 @@ public class FluidMesher {
 	}
 
 	private void setVertex(VertexWriter writer, float x, float y, float z, float u, float v) {
-		writer.u = u;
-		writer.v = v;
-
-		writer.addVertexToQuad(x + this.blockPos.x, y + this.blockPos.y, z + this.blockPos.z, true);
+		writer.addVertexToQuad(x + this.blockPos.x, y + this.blockPos.y, z + this.blockPos.z, u, v);
 	}
 
 	private float fluidCornerHeight(SectionCache cache, BlockFluid fluid, float fluidHeight, float fluidHeightX, float fluidHeightY, int x, int y, int z) {

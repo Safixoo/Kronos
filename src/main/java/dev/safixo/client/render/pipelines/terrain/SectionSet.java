@@ -6,6 +6,8 @@ import dev.safixo.client.util.data.ClientChunkListener;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.data.CameraData;
 
+import java.util.Arrays;
+
 // Most of the useful section data saved in a couple of arrays, because of reasons (*performance*).
 public class SectionSet {
 	// Useful and fast system of indexing to save section data, it has some tricks
@@ -23,16 +25,14 @@ public class SectionSet {
 	private int radius;
 
 	public void updateSet(WorldManager manager, CameraData camera, boolean worldChanged) {
-		CameraData lastCamera = this.camera;
+		CameraData lastCamera = worldChanged ? null : this.camera;
 		this.camera = camera;
 		this.radius = camera.renderDistance + (6 / camera.renderDistance) + 1;
 
-		if (this.lastSectionX == Integer.MIN_VALUE || this.lastSectionZ == Integer.MIN_VALUE) {
-			this.lastSectionX = this.camera.intX >> 4;
-			this.lastSectionZ = this.camera.intZ >> 4;
-		}
+		this.lastSectionX = this.camera.intX >> 4;
+		this.lastSectionZ = this.camera.intZ >> 4;
 
-		this.setupVisibilityState(manager.getGraphCuller().getCullerQueue());
+		this.setupVisibilityState(manager.getGraphCuller().getCullerQueue(), worldChanged);
 		this.updateSectionArray(manager, lastCamera, worldChanged);
 	}
 
@@ -74,10 +74,10 @@ public class SectionSet {
 	}
 
 	private void updateSectionArray(WorldManager manager, CameraData lastCamera, boolean worldChanged) {
-		if (worldChanged || lastCamera == null || this.camera.renderDistance != lastCamera.renderDistance) {
+		if (worldChanged) {
 			this.initializeSectionArray();
 		} else {
-			this.updateAllSections(manager);
+			this.updateAllSections(manager, lastCamera);
 		}
 	}
 
@@ -118,9 +118,6 @@ public class SectionSet {
 		int cameraSectionX = this.camera.intX >> 4;
 		int cameraSectionZ = this.camera.intZ >> 4;
 
-		this.lastSectionX = cameraSectionX;
-		this.lastSectionZ = cameraSectionZ;
-
 		int radius = this.radius;
 		ClientChunkListener map = ClientChunkListener.getChunkListener();
 
@@ -135,10 +132,6 @@ public class SectionSet {
 	}
 
 	private void initializeChunkInfo(int sectionX, int sectionZ, boolean canLoad) {
-		if (!this.isInBounds(sectionX, sectionZ)) {
-			return;
-		}
-
 		byte flag = (byte) (canLoad ? SectionFlags.SECTION_DEFAULT_DIRTY : SectionFlags.SECTION_INVALID);
 
 		for (int sectionY = 0; sectionY < 16; sectionY++) {
@@ -239,7 +232,7 @@ public class SectionSet {
 		this.initializeChunkInfo(sectionX, sectionZ, false);
 	}
 
-	private void setupVisibilityState(CullerQueue cullerQueue) {
+	private void setupVisibilityState(CullerQueue cullerQueue, boolean worldChanged) {
 		int size = MathExt.square(this.radius * 2 + 1) * 16;
 
 		if (this.visibilitySet == null || this.visibilitySet.length != size) {
@@ -247,6 +240,8 @@ public class SectionSet {
 			this.clampVisibilitySet();
 
 			cullerQueue.clearGraph();
+		} else if (worldChanged) {
+			this.clampVisibilitySet();
 		}
 	}
 
@@ -266,7 +261,7 @@ public class SectionSet {
 		return offsetX + (sectionY + (offsetZ << 4)) * diameter;
 	}
 
-	private void updateAllSections(WorldManager manager) {
+	private void updateAllSections(WorldManager manager, CameraData lastCamera) {
 		int size = MathExt.square(this.radius * 2 + 1) * 16;
 
 		if (this.sections == null || this.sections.length != size) {
@@ -276,11 +271,11 @@ public class SectionSet {
 
 		int radius = this.radius;
 
-		int lastCameraSectionX = this.lastSectionX;
-		int lastCameraSectionZ = this.lastSectionZ;
-
 		int cameraSectionX = this.camera.intX >> 4;
 		int cameraSectionZ = this.camera.intZ >> 4;
+
+		int lastCameraSectionX = lastCamera != null ? lastCamera.intX >> 4 : cameraSectionX;
+		int lastCameraSectionZ = lastCamera != null ? lastCamera.intZ >> 4 : cameraSectionZ;
 
 		int diffCameraX = cameraSectionX - lastCameraSectionX;
 		int diffCameraZ = cameraSectionZ - lastCameraSectionZ;
@@ -307,9 +302,6 @@ public class SectionSet {
 				this.handleSectionInVolume(sectionX, sectionZ, diffCameraX, diffCameraZ, xi, zi);
 			}
 		}
-
-		this.lastSectionX = cameraSectionX;
-		this.lastSectionZ = cameraSectionZ;
 	}
 
 	private void handleSectionInVolume(int chunkX, int chunkZ, int diffCameraX, int diffCameraZ, int xi, int zi) {

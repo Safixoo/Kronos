@@ -24,6 +24,7 @@ import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL32;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import static dev.safixo.client.render.pipelines.terrain.region.GlAllocator.*;
 import static dev.safixo.client.render.pipelines.terrain.region.RegionConstants.*;
@@ -95,8 +96,10 @@ public class RegionRender {
 	private final RegionDrawContext drawContext = new RegionDrawContext();
 	private final RegionTileEntities tileEntities;
 
+	// The last frame camera.
 	private CameraData lastCamera;
 
+	// Determines if the passes pointers has been allocated.
 	private boolean translucentReady;
 	private boolean solidReady;
 

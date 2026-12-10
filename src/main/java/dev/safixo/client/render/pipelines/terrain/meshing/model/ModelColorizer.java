@@ -1,63 +1,54 @@
 package dev.safixo.client.render.pipelines.terrain.meshing.model;
 
+import dev.safixo.client.render.pipelines.terrain.meshing.data.BiomeCache;
 import dev.safixo.client.render.pipelines.terrain.meshing.data.SectionCache;
 import dev.safixo.client.util.MathExt;
 import dev.safixo.client.util.data.PrimitivesFlags;
-import dev.safixo.client.util.memory.UnsafeUtil;
 import net.minecraft.block.Block;
 import net.minecraft.world.ColorizerFoliage;
+import net.minecraft.world.IBlockAccess;
+import net.minecraft.world.IWorldAccess;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.terraingen.BiomeEvent;
 
-import java.lang.reflect.Field;
-
 public class ModelColorizer {
-	public static final int DYNAMIC_COLOR = 0;
-	public static final int GRASS_COLOR = 1;
-	public static final int FOLIAGE_COLOR = 2;
-	public static final int WATER_COLOR = 3;
-	public static final int DEFAULT_COLOR = 4;
+	public static final int GRASS_COLOR = 0;
+	public static final int FOLIAGE_COLOR = 1;
+	public static final int WATER_COLOR = 2;
+	public static final int DEFAULT_COLOR = 3;
+	public static final int DYNAMIC_COLOR = 4;
 
 	public static final int MAX_COLOR_TYPES = 5;
-
-	private static final int SAMPLE_SIZE = MathExt.square(SectionCache.BIOME_RADIUS * 2 + 1);
+	public static final int[] TINTABLE_TYPES = new int[]{GRASS_COLOR, FOLIAGE_COLOR, WATER_COLOR};
 
 	private final BiomeEvent.GetGrassColor grassEvent = new BiomeEvent.GetGrassColor(null, 0);
 	private final BiomeEvent.GetWaterColor waterEvent = new BiomeEvent.GetWaterColor(null, 0);
 	private final BiomeEvent.GetFoliageColor foliageEvent = new BiomeEvent.GetFoliageColor(null, 0);
 
-	static final long ORIGINAL_COLOR_OFF;
+	private static final ThreadLocal<ModelColorizer> COLORIZERS = new ThreadLocal<>();
 
-	static {
-		try {
-			Field originalColor = BiomeEvent.BiomeColor.class.getDeclaredField("originalColor");
-			ORIGINAL_COLOR_OFF = UnsafeUtil.getFieldOffset(originalColor);
-		} catch (Exception e) {
-			throw new RuntimeException(e);
-		}
-	}
-
-	public static void populateEvent(BiomeEvent event, BiomeGenBase biome, int color) {
+	public static void populateEvent(BiomeEvent.BiomeColor event, BiomeGenBase biome, int color) {
 		event.biome = biome;
-		((BiomeEvent.BiomeColor) event).newColor = color;
-		UnsafeUtil.UNSAFE.putInt(event, ORIGINAL_COLOR_OFF, color);
+		event.newColor = color;
+		event.originalColor = color;
 	}
 
-	private static boolean isBiomeAreaUniform(SectionCache cache, int x, int y, int z) {
-		int firstBiome = cache.getBiomeRaw(x, z);
+	public static void setColorizer(ModelColorizer colorizer) {
+		COLORIZERS.set(colorizer);
+	}
 
-		for (int relZ = -SectionCache.BIOME_RADIUS; relZ <= SectionCache.BIOME_RADIUS; relZ++) {
-			for (int relX = -SectionCache.BIOME_RADIUS; relX <= SectionCache.BIOME_RADIUS; relX++) {
-				int biome = cache.getBiomeRaw(x + relX, z + relZ);
-
-				if (biome != firstBiome) {
-					return false;
-				}
-			}
+	public static boolean shouldRedirectTinting(IBlockAccess access) {
+		if (!(access instanceof SectionCache)) {
+			return false;
 		}
 
-		return true;
+		return COLORIZERS.get() != null;
+	}
+
+	// PRE: shouldRedirectTinting
+	public static int getColorGlobal(Block block, IBlockAccess access, int x, int y, int z) {
+		return COLORIZERS.get().getColor((SectionCache) access, x, y, z, block);
 	}
 
 	public int getColor(SectionCache cache, int x, int y, int z, Block block) {
@@ -71,115 +62,18 @@ public class ModelColorizer {
 			return block.colorMultiplier(cache, x, y, z);
 		}
 
-		// Check first if the whole section is uniform.
-		if (cache.hasUniformBiomes()) {
-			return cache.getColorByType(x, y, z, colorizeType);
-		}
+		if (colorizeType == FOLIAGE_COLOR) {
+			int meta = cache.getBlockMetadataCenter(SectionCache.makeBlockIndex(x & 15, y & 15, z & 15)) & 0b11;
 
-		// Check if the area of biome radius is uniform.
-		if (isBiomeAreaUniform(cache, x, y, z)) {
-			BiomeGenBase biome = cache.getBiomeGenForCoords(x, z);
-
-			switch (colorizeType) {
-				case GRASS_COLOR: return this.getBiomeGrassColor(biome);
-				case FOLIAGE_COLOR:
-					int meta = cache.getBlockMetadata(x, y, z);
-
-					if ((meta & 0b11) == 0b01) {
-						return ColorizerFoliage.getFoliageColorPine();
-					}
-					if ((meta & 0b11) == 0b10) {
-						return ColorizerFoliage.getFoliageColorBirch();
-					}
-
-					return this.getBiomeFoliageColor(biome);
-				case WATER_COLOR: return this.getWaterColorEvent(biome);
+			if (meta == 0b01) {
+				return ColorizerFoliage.getFoliageColorPine();
+			}
+			if (meta == 0b10) {
+				return ColorizerFoliage.getFoliageColorBirch();
 			}
 		}
 
-		switch (colorizeType) {
-			case GRASS_COLOR: return this.getBlockGrassColor(cache, x, y, z);
-			case FOLIAGE_COLOR: return this.getBlockLeavesColor(cache, x, y, z);
-			case WATER_COLOR: return this.getBlockWaterColor(cache, x, y, z);
-		}
-
-		throw new RuntimeException("Couldn't tint the block!");
-	}
-
-	public int getBlockLeavesColor(SectionCache cache, int x, int y, int z) {
-		int meta = cache.getBlockMetadata(x, y, z);
-
-		if ((meta & 0b11) == 0b01) {
-			return ColorizerFoliage.getFoliageColorPine();
-		}
-		if ((meta & 0b11) == 0b10) {
-			return ColorizerFoliage.getFoliageColorBirch();
-		}
-
-		int b = 0;
-		int g = 0;
-		int r = 0;
-
-		for (int relZ = -SectionCache.BIOME_RADIUS; relZ <= SectionCache.BIOME_RADIUS; relZ++) {
-			for (int relX = -SectionCache.BIOME_RADIUS; relX <= SectionCache.BIOME_RADIUS; relX++) {
-				BiomeGenBase biome = cache.getBiomeGenForCoords(x + relX, z + relZ);
-				int color = this.getBiomeFoliageColor(biome);
-
-				b += (color & 0xFF0000);
-				g += (color & 0x00FF00);
-				r += (color & 0x0000FF);
-			}
-		}
-
-		// presumably jit-optimized into a couple of multiplications and shifts.
-		r /= SAMPLE_SIZE;
-		g /= SAMPLE_SIZE;
-		b /= SAMPLE_SIZE;
-		return (b & 0xFF0000) | (g & 0x00FF00) | (r & 0x0000FF);
-	}
-
-	public int getBlockGrassColor(SectionCache cache, int x, int y, int z) {
-		int b = 0;
-		int g = 0;
-		int r = 0;
-
-		for (int relZ = -SectionCache.BIOME_RADIUS; relZ <= SectionCache.BIOME_RADIUS; relZ++) {
-			for (int relX = -SectionCache.BIOME_RADIUS; relX <= SectionCache.BIOME_RADIUS; relX++) {
-				BiomeGenBase biome = cache.getBiomeGenForCoords(x + relX, z + relZ);
-				int color = this.getBiomeGrassColor(biome);
-
-				b += (color & 0xFF0000);
-				g += (color & 0x00FF00);
-				r += (color & 0x0000FF);
-			}
-		}
-
-		r /= SAMPLE_SIZE;
-		g /= SAMPLE_SIZE;
-		b /= SAMPLE_SIZE;
-		return (b & 0xFF0000) | (g & 0x00FF00) | (r & 0x0000FF);
-	}
-
-	public int getBlockWaterColor(SectionCache cache, int x, int y, int z) {
-		int b = 0;
-		int g = 0;
-		int r = 0;
-
-		for (int relZ = -SectionCache.BIOME_RADIUS; relZ <= SectionCache.BIOME_RADIUS; relZ++) {
-			for (int relX = -SectionCache.BIOME_RADIUS; relX <= SectionCache.BIOME_RADIUS; relX++) {
-				BiomeGenBase biome = cache.getBiomeGenForCoords(x + relX, z + relZ);
-				int color = this.getWaterColorEvent(biome);
-
-				b += (color & 0xFF0000);
-				g += (color & 0x00FF00);
-				r += (color & 0x0000FF);
-			}
-		}
-
-		r /= SAMPLE_SIZE;
-		g /= SAMPLE_SIZE;
-		b /= SAMPLE_SIZE;
-		return (b & 0xFF0000) | (g & 0x00FF00) | (r & 0x0000FF);
+		return cache.getCachedColor(x, y, z, colorizeType);
 	}
 
 	public int getBiomeGrassColor(BiomeGenBase biome) {

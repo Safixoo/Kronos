@@ -21,7 +21,7 @@ public class DefaultVertexFormats {
 	public static final GlVertexAttribute LIGHTMAP = new GlVertexAttribute(1, false, GlVertexAttribute.Type.UBYTE, GlVertexAttributeType.INTEGER);
 	public static final GlVertexAttribute NORMAL = new GlVertexAttribute(3, false, GlVertexAttribute.Type.BYTE, GlVertexAttributeType.FLOAT);
 
-	public static final GlVertexFormat TERRAIN_FORMAT = new TerrainFormat(
+	public static final TerrainFormat TERRAIN_FORMAT = new TerrainFormat(
 		new ImmutableList.Builder<GlVertexAttribute>()
 			.add(POSITION_2UI)
 			.add(TEXTURE_2US)

@@ -8,8 +8,10 @@ import dev.safixo.client.render.pipelines.terrain.region.RegionManager;
 import dev.safixo.client.render.pipelines.terrain.region.RegionRender;
 import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MathExt;
+import net.minecraft.tileentity.TileEntity;
 import org.lwjgl.opengl.GL11;
 
+import java.util.List;
 import java.util.Random;
 
 import static dev.safixo.client.render.pipelines.terrain.SectionFlags.*;
@@ -88,7 +90,6 @@ public class GraphCuller {
 		this.cullerQueue.resize((int) Math.ceil(fogDistance / 16.0f));
 
 		this.iterateGraph(sectionSet, camera.intX, camera.intY, camera.intZ, maxDistSquared);
-		this.prepareRenderTasks(sectionSet, camera);
 
 		clearAxisVisibility(camera, sectionSet, cameraIndex, diameter);
 
@@ -175,7 +176,7 @@ public class GraphCuller {
 	 * Reads all the indices from the visible sections enqueued in the graph and write
 	 * their relative region indices in the region to later be used for drawing.
 	 */
-	private void prepareRenderTasks(SectionSet sectionSet, CameraData camera) {
+	public void iterateVisibleSections(SectionSet sectionSet, CameraData camera) {
 		RegionManager regionManager = WorldManager.getRegionManager();
 		regionManager.saveIndexedRegions(sectionSet, camera);
 

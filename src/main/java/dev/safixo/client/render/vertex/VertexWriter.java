@@ -5,7 +5,6 @@ import dev.safixo.client.render.pipelines.terrain.meshing.data.Quad;
 import dev.safixo.client.util.memory.MemoryReference;
 import dev.safixo.client.util.memory.NativeBuffer;
 import dev.safixo.client.util.memory.UnsafeUtil;
-import dev.safixo.client.util.MeshDirection;
 
 import java.nio.ByteBuffer;
 
@@ -13,25 +12,17 @@ public class VertexWriter {
 	public static final VertexWriter GLOBAL = new VertexWriter();
 	private static final int DEFAULT_CAPACITY = 4096;
 
-	public static final VertexWriter[] SOLID = new VertexWriter[MeshDirection.COUNT];
-	public static VertexWriter TRANSLUCENT = new VertexWriter();
-
-	public double dx, dy, dz;
-	public float u, v;
-	public int color, light, normal;
-
-	private long ptr, capacity;
+	public long ptr, capacity;
 	private ByteBuffer vertexPtrNio;
 
 	private final Quad currentQuad;
-
 	private IQuadReceiver quadReceiver;
 
 	public int vertices, offset;
 	private boolean fromPool;
 	private MemoryReference reference;
 
-	private static final ThreadLocal<VertexWriter> WRITER_PER_THREAD = new ThreadLocal<>();
+	private ImprovedTessellator tess;
 
 	public VertexWriter(MemoryReference reference) {
 		this.fromPool = true;
@@ -54,25 +45,14 @@ public class VertexWriter {
 		this.currentQuad = new Quad();
 	}
 
-	public static void startDefaults() {
-		for (int dir = 0; dir < MeshDirection.COUNT; dir++) {
-			SOLID[dir] = new VertexWriter();
-		}
-		TRANSLUCENT = new VertexWriter();
-	}
-
-	public static VertexWriter getCurrentInstance() {
-		return WRITER_PER_THREAD.get();
-	}
-
-	public static void setCurrentInstance(VertexWriter manager) {
-		WRITER_PER_THREAD.set(manager);
-		ImprovedTessellator.getTessellator().setCurrentVertexWriter(manager);
-	}
-
 	public void reset() {
 		this.offset = 0;
 		this.vertices = 0;
+		this.tess = ImprovedTessellator.getTessellator();
+
+		this.tess.dx = 0;
+		this.tess.dy = 0;
+		this.tess.dz = 0;
 	}
 
 	public VertexWriter copy() {
@@ -115,53 +95,49 @@ public class VertexWriter {
 		return this.reference;
 	}
 
-	public void addVertexToQuad(float x, float y, float z, boolean immediateWrite) {
+	public void addVertexToQuad(double x, double y, double z, float u, float v) {
 		if (this.quadReceiver == null) {
 			return;
 		}
 
-		int vertIndex = this.vertices & 3;
+		int vertIndex = this.vertices++ & 3;
 
-		this.currentQuad.setX(vertIndex, (float) (x + this.dx));
-		this.currentQuad.setY(vertIndex, (float) (y + this.dy));
-		this.currentQuad.setZ(vertIndex, (float) (z + this.dz));
+		this.currentQuad.setX(vertIndex, (float) (x + this.tess.dx));
+		this.currentQuad.setY(vertIndex, (float) (y + this.tess.dy));
+		this.currentQuad.setZ(vertIndex, (float) (z + this.tess.dz));
 
-		this.currentQuad.setU(vertIndex, this.u);
-		this.currentQuad.setV(vertIndex, this.v);
+		this.currentQuad.setU(vertIndex, u);
+		this.currentQuad.setV(vertIndex, v);
 
-		this.currentQuad.setColor(vertIndex, this.color);
-		this.currentQuad.setLight(vertIndex, this.light);
-		this.currentQuad.setNormal(vertIndex, this.normal);
-
-		this.vertices++;
+		this.currentQuad.setColor(vertIndex, this.tess.color);
+		this.currentQuad.setLight(vertIndex, this.tess.light);
+		this.currentQuad.setNormal(vertIndex, this.tess.normal);
 
 		if ((this.vertices & 3) == 0) {
 			this.currentQuad.computeNormal();
-			if (immediateWrite) {
-				this.bufferQuad();
-			}
+			this.writeQuad(this.currentQuad);
+			this.currentQuad.reset();
 		}
 	}
 
-	public void addVertex(float x, float y, float z) {
+	public void addVertexToQuad(double x, double y, double z) {
+		this.addVertexToQuad(x, y, z, this.tess.u, this.tess.v);
+	}
+
+	public void writeVertex(float x, float y, float z) {
 		if (this.quadReceiver == null) {
 			return;
 		}
 		int stride = this.quadReceiver.getStride();
 		this.ensureCapacity(stride * 4);
 
-		float xf = (float) (x + this.dx);
-		float yf = (float) (y + this.dy);
-		float zf = (float) (z + this.dz);
+		float xf = (float) (x + this.tess.dx);
+		float yf = (float) (y + this.tess.dy);
+		float zf = (float) (z + this.tess.dz);
 
 		this.quadReceiver.writeVertex(this, xf, yf, zf, this.ptr + this.offset);
 		this.offset += stride;
 		this.vertices++;
-	}
-
-	public void bufferQuad() {
-		this.writeQuad(this.currentQuad);
-		this.currentQuad.reset();
 	}
 
 	public Quad getCurrentQuad() {
@@ -226,5 +202,24 @@ public class VertexWriter {
 
 	public void setQuadReceiver(IQuadReceiver quadReceiver) {
 		this.quadReceiver = quadReceiver;
+	}
+
+	public void setUv(float u, float v) {
+		this.tess.u = u;
+		this.tess.v = v;
+	}
+
+	public void setColor(int color) {
+		this.tess.color = color;
+	}
+
+	public void setTranslation(double x, double y, double z) {
+		this.tess.dx = x;
+		this.tess.dy = y;
+		this.tess.dz = z;
+	}
+
+	public int getColor() {
+		return this.tess.color;
 	}
 }

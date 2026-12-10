@@ -57,7 +57,7 @@ public class SkyBuilder {
 					double d23 = -d20 * d13;
 					double d24 = d23 * d9 - d21 * d10;
 					double d25 = d21 * d9 + d23 * d10;
-					this.writer.addVertexToQuad((float) (xs + d24), (float) (ys + d22), (float) (zs + d25), true);
+					this.writer.addVertexToQuad((float) (xs + d24), (float) (ys + d22), (float) (zs + d25));
 				}
 			}
 		}
@@ -90,15 +90,15 @@ public class SkyBuilder {
 		this.writer.reset();
 		this.writer.setQuadReceiver(DefaultVertexFormats.POSITION_COLOR);
 
-		this.writer.color = 0xFF_FFFFFF;
-		this.writer.addVertex(0.0F, 100.0F, 0.0F);
-		this.writer.color = 0x00_FFFFFF;
+		this.writer.setColor(0xFF_FFFFFF);
+		this.writer.writeVertex(0.0F, 100.0F, 0.0F);
+		this.writer.setColor(0x00_FFFFFF);
 
 		for (int i = 0; i <= 16; i++) {
 			float angle = (i * (float) (Math.PI * 2.0F)) / 16;
 			float sinAngle = MathHelper.sin(angle);
 			float cosAngle = MathHelper.cos(angle);
-			this.writer.addVertex(sinAngle * 120.0F, cosAngle * 120.0F, -cosAngle * 40.0F);
+			this.writer.writeVertex(sinAngle * 120.0F, cosAngle * 120.0F, -cosAngle * 40.0F);
 		}
 	}
 
@@ -108,10 +108,10 @@ public class SkyBuilder {
 
 		for (int x = -384; x <= 384; x += 64) {
 			for (int z = -384; z <= 384; z += 64) {
-				this.writer.addVertexToQuad(x + 0, 16, z + 0, true);
-				this.writer.addVertexToQuad(x + 64, 16, z + 0, true);
-				this.writer.addVertexToQuad(x + 64, 16, z + 64, true);
-				this.writer.addVertexToQuad(x + 0, 16, z + 64, true);
+				this.writer.addVertexToQuad(x + 0, 16, z + 0);
+				this.writer.addVertexToQuad(x + 64, 16, z + 0);
+				this.writer.addVertexToQuad(x + 64, 16, z + 64);
+				this.writer.addVertexToQuad(x + 0, 16, z + 64);
 			}
 		}
 	}
@@ -121,10 +121,10 @@ public class SkyBuilder {
 		this.writer.setQuadReceiver(DefaultVertexFormats.POSITION);
 
 		float x = Math.signum(yy) * 512.0F;
-		this.writer.addVertex(0.0F, yy, 0.0F);
+		this.writer.writeVertex(0.0F, yy, 0.0F);
 
 		for (int i = -180; i <= 180; i += 45) {
-			this.writer.addVertex(x * MathHelper.cos(i * (float) (Math.PI / 180.0)), yy, 512.0F * MathHelper.sin(i * (float) (Math.PI / 180.0)));
+			this.writer.writeVertex(x * MathHelper.cos(i * (float) (Math.PI / 180.0)), yy, 512.0F * MathHelper.sin(i * (float) (Math.PI / 180.0)));
 		}
 	}
 
@@ -134,10 +134,10 @@ public class SkyBuilder {
 
 		for (int x = -384; x <= 384; x += 64) {
 			for (int z = -384; z <= 384; z += 64) {
-				this.writer.addVertexToQuad(x + 64, -16, z + 0, true);
-				this.writer.addVertexToQuad(x + 0, -16, z + 0, true);
-				this.writer.addVertexToQuad(x + 0, -16, z + 64, true);
-				this.writer.addVertexToQuad(x + 64, -16, z + 64, true);
+				this.writer.addVertexToQuad(x + 64, -16, z + 0);
+				this.writer.addVertexToQuad(x + 0, -16, z + 0);
+				this.writer.addVertexToQuad(x + 0, -16, z + 64);
+				this.writer.addVertexToQuad(x + 64, -16, z + 64);
 			}
 		}
 	}

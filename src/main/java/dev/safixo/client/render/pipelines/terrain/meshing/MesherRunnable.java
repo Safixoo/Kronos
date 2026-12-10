@@ -1,6 +1,9 @@
 package dev.safixo.client.render.pipelines.terrain.meshing;
 
 import dev.safixo.client.render.pipelines.terrain.WorldManager;
+import dev.safixo.client.render.pipelines.terrain.meshing.builders.VoxelMesher;
+import dev.safixo.client.render.pipelines.terrain.meshing.builders.VoxelMesherCenter;
+import dev.safixo.client.render.pipelines.terrain.meshing.model.ModelColorizer;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.LightMode;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.LightPipelineProvider;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.light.data.ArrayLightDataCache;
@@ -24,13 +27,13 @@ public class MesherRunnable implements Runnable {
 
 	private final ArrayLightDataCache lightDataCache = new ArrayLightDataCache();
 	private final LightPipelineProvider provider = new LightPipelineProvider(this.lightDataCache);
-	private final TerrainQuadInterceptor quadInterceptor = new TerrainQuadInterceptor();
 
-	private final SectionMesher mesher = new SectionMesher(this.quadInterceptor);
+	private final SectionMesher mesher;
 	private final Vec3Pool vecPool;
 
-	public MesherRunnable(Vec3Pool pool) {
+	public MesherRunnable(VoxelMesherCenter voxelMesherCenter, VoxelMesher voxelMesher, Vec3Pool pool) {
 		this.vecPool = pool;
+		this.mesher = new SectionMesher(voxelMesher, voxelMesherCenter, new TerrainQuadInterceptor());
 	}
 
 	public void addTasks(Thread thread, List<SectionTask> regularTasks, List<SectionTask> importantTasks, MemoryReference[] memoryRefs) {

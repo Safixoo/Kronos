@@ -1,5 +1,6 @@
 package dev.safixo.client.render.pipelines.entity;
 
+import dev.safixo.client.render.ImprovedTessellator;
 import dev.safixo.client.render.gfx.buffer.GlVertexBuffer;
 import dev.safixo.client.render.gfx.state.GlMatrixTracker;
 import dev.safixo.client.render.gfx.vertex.GlVertexArrayObject;
@@ -15,8 +16,6 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
 
 import java.nio.FloatBuffer;
-
-import static dev.safixo.client.util.data.PrimitivesFlags.*;
 
 @SuppressWarnings("unused")
 public class AdvancedModelRenderer {
@@ -223,11 +222,10 @@ public class AdvancedModelRenderer {
 	private static void compileDisplayList(ModelRenderer model, float scale) {
 		VertexWriter writer = VertexWriter.GLOBAL;
 
-		REDIRECT_DRAWING = true;
+		ImprovedTessellator.getTessellator().setVertexRedirector(writer);
 
 		writer.reset();
 		writer.setQuadReceiver(DefaultVertexFormats.ENTITY_FORMAT);
-		VertexWriter.setCurrentInstance(writer);
 
 		Tessellator tessellator = Tessellator.instance;
 
@@ -266,7 +264,7 @@ public class AdvancedModelRenderer {
 
 		writer.reset();
 		writer.setQuadReceiver(null);
-		REDIRECT_DRAWING = false;
+		ImprovedTessellator.getTessellator().setVertexRedirector(null);
 
 		model.compiled = true;
 		model.displayList = drawData;
