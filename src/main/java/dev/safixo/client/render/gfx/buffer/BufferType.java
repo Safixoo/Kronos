@@ -5,6 +5,7 @@ public class BufferType {
 	public static final BufferType INDEX_BUFFER = new BufferType();
 	public static final BufferType PERSISTENT_BUFFER = new BufferType();
 	public static final BufferType SHADER_STORAGE_BUFFER = new BufferType();
+	public static final BufferType TEXTURE_BUFFER = new BufferType();
 
 	private static int BINDING_INDEX_SSBO = 0;
 

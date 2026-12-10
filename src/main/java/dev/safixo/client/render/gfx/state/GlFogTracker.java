@@ -10,7 +10,7 @@ import java.nio.IntBuffer;
 public class GlFogTracker {
 	public static int FOG_MODE;
 	public static float FOG_START, FOG_END, FOG_DENSITY;
-	public static float FOG_COLOR_R, FOG_COLOR_G, FOG_COLOR_B;
+	public static float FOG_COLOR_R, FOG_COLOR_G, FOG_COLOR_B, FOG_COLOR_A;
 
 	public static void glFogi(int mode, int value) {
 		if (mode == GL11.GL_FOG_MODE) {
@@ -53,14 +53,16 @@ public class GlFogTracker {
 			float r = value.get(0);
 			float g = value.get(1);
 			float b = value.get(2);
+			float a = value.get(3);
 
-			if (MathExt.equals(r, FOG_COLOR_R) && MathExt.equals(g, FOG_COLOR_G) && MathExt.equals(b, FOG_COLOR_B)) {
+			if (MathExt.equals(r, FOG_COLOR_R) && MathExt.equals(g, FOG_COLOR_G) && MathExt.equals(b, FOG_COLOR_B) && MathExt.equals(a, FOG_COLOR_A)) {
 				return;
 			}
 
 			FOG_COLOR_R = value.get(0);
 			FOG_COLOR_G = value.get(1);
 			FOG_COLOR_B = value.get(2);
+			FOG_COLOR_A = value.get(3);
 		}
 
 		GL11.glFog(mode, value);

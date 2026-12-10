@@ -1,7 +1,7 @@
 package dev.safixo.client.render.gfx.state;
 
-import org.lwjgl.BufferChecks;
-import org.lwjgl.MemoryUtil;
+import it.unimi.dsi.fastutil.ints.Int2ReferenceArrayMap;
+import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
 import org.lwjgl.opengl.*;
 
 import java.nio.*;
@@ -9,7 +9,7 @@ import java.util.Arrays;
 
 @SuppressWarnings("unused")
 public class GlTextureTracker {
-	private static final boolean SKIP_CACHE = true;
+	private static final boolean SKIP_CACHE = GlStateTracker.SKIP_CACHE;
 
 	public static int ACTIVE_UNIT = 0;
 	public static int BINDED_UNIT = 0;
@@ -55,7 +55,7 @@ public class GlTextureTracker {
 	public static void glMultiTexCoord2f(int target, float u, float v) {
 		GlTextureTracker.assertActiveTexture();
 
-		if (true || SKIP_CACHE || LAST_TARGET != target || MV != v || MU != u) {
+		if (SKIP_CACHE || LAST_TARGET != target || MV != v || MU != u) {
 			GL13.glMultiTexCoord2f(target, u, v);
 		}
 

@@ -1,8 +1,7 @@
 package dev.safixo.client.render.gfx.state;
 
-import dev.safixo.client.util.ColorBGRManager;
+import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.MathExt;
-import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
@@ -89,7 +88,7 @@ public class GlLightColorTracker {
 	}
 
 	public static void glClearColor(float red, float green, float blue, float alpha) {
-		int clearColor = ColorBGRManager.packColor(red, green, blue) | (int) (alpha * 255.0f) << 24;
+		int clearColor = ColorBGR8.packColor(red, green, blue) | (int) (alpha * 255.0f) << 24;
 
 		if (LAST_CLEAR_COLOR != clearColor || SKIP_CACHE) {
 			LAST_CLEAR_COLOR = clearColor;

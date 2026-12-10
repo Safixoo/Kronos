@@ -13,7 +13,7 @@ import java.nio.*;
 
 @SuppressWarnings("unused")
 public class GlStateTracker {
-	public static final boolean SKIP_CACHE = false;
+	public static final boolean SKIP_CACHE = true;
 
 	public static String VENDOR;
 
