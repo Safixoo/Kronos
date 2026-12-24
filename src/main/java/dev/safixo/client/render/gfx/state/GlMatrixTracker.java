@@ -4,6 +4,7 @@ import dev.safixo.client.util.collection.Matrix4Stack;
 import dev.safixo.client.util.memory.NativeBuffer;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.util.glu.Project;
 
 import java.nio.FloatBuffer;
@@ -193,4 +194,23 @@ public class GlMatrixTracker {
 		}
 	}
 
+	public static void glRawTranslatef(float x, float y, float z) {
+		GL11.glTranslatef(x, y, z);
+	}
+
+	public static void glRawMultMatrix(FloatBuffer buffer) {
+		GL11.glMultMatrix(buffer);
+	}
+
+	public static void glRawPopMatrix() {
+		GL11.glPopMatrix();
+	}
+
+	public static void glRawPushMatrix() {
+		GL11.glPushMatrix();
+	}
+
+	public static void glRawMultTransposeMatrix(FloatBuffer buffer) {
+		GL13.glMultTransposeMatrix(buffer);
+	}
 }

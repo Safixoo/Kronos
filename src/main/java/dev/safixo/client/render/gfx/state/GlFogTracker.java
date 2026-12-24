@@ -20,6 +20,7 @@ public class GlFogTracker {
 			FOG_MODE = value;
 		}
 
+		GlStateTracker.flushDrawState();
 		GL11.glFogi(mode, value);
 	}
 
@@ -41,10 +42,12 @@ public class GlFogTracker {
 			FOG_DENSITY = value;
 		}
 
+		GlStateTracker.flushDrawState();
 		GL11.glFogf(mode, value);
 	}
 
 	public static void glFog(int mode, IntBuffer value) {
+		GlStateTracker.flushDrawState();
 		GL11.glFog(mode, value);
 	}
 
@@ -59,12 +62,13 @@ public class GlFogTracker {
 				return;
 			}
 
-			FOG_COLOR_R = value.get(0);
-			FOG_COLOR_G = value.get(1);
-			FOG_COLOR_B = value.get(2);
-			FOG_COLOR_A = value.get(3);
+			FOG_COLOR_R = r;
+			FOG_COLOR_G = g;
+			FOG_COLOR_B = b;
+			FOG_COLOR_A = a;
 		}
 
+		GlStateTracker.flushDrawState();
 		GL11.glFog(mode, value);
 	}
 }

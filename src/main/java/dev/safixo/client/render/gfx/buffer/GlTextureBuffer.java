@@ -10,12 +10,13 @@ import java.nio.ByteBuffer;
 public class GlTextureBuffer implements GlBuffer {
 	private int bufferId;
 	private int textureId;
-	private int hint = GL15.GL_STATIC_DRAW;
+	private int hint = GL15.GL_STATIC_DRAW, format;
 	private int capacity;
 
-	public GlTextureBuffer(int size, int hint) {
+	public GlTextureBuffer(int size, int hint, int format) {
 		this.bufferId = GL15.glGenBuffers();
 		this.textureId = GL11.glGenTextures();
+		this.format = format;
 
 		this.setHint(hint);
 		GL15.glBindBuffer(this.getBufferTarget(), this.bufferId);
@@ -23,7 +24,7 @@ public class GlTextureBuffer implements GlBuffer {
 		GL15.glBindBuffer(this.getBufferTarget(), 0);
 
 		GL11.glBindTexture(this.getBufferTarget(), this.textureId);
-		GL31.glTexBuffer(this.getBufferTarget(), GL11.GL_RGBA8, this.bufferId);
+		GL31.glTexBuffer(this.getBufferTarget(), format, this.bufferId);
 		GL11.glBindTexture(this.getBufferTarget(), 0);
 	}
 

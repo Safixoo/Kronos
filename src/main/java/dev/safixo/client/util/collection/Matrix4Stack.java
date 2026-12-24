@@ -9,9 +9,10 @@ import java.nio.FloatBuffer;
 
 /**
  * JOML already have a very useful Matrix4fStack, the problem is that it can be very performance intensive with its
- * matrix copies when popping and pushing.
+ * matrix copies when popping and pushing. (TODO: Check if it works in 32-bit)
  */
 public class Matrix4Stack {
+	private static final int LONG_BYTES = 8;
 	public static final long M00_OFFSET;
 
 	static {
@@ -47,93 +48,95 @@ public class Matrix4Stack {
 		this.top = top;
 	}
 
-	public static void copyMat(Matrix4f from, Matrix4f to) {
+	public static void copyMat(Matrix4f src, Matrix4f dst) {
 		Unsafe unsafe = UnsafeUtil.UNSAFE;
 		long offset = M00_OFFSET;
 
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
 
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
 	}
 
-	public static void copyMat(Matrix4f from, FloatBuffer to) {
+	public static void copyMat(Matrix4f src, FloatBuffer dst) {
 		Unsafe unsafe = UnsafeUtil.UNSAFE;
 		long offset = M00_OFFSET;
 
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
 
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(to, offset, unsafe.getLong(from, offset));
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(dst, offset, unsafe.getLong(src, offset));
 	}
 
-	public static void copyMat(long from, long to) {
+	public static void copyMat(long src, long dst) {
 		Unsafe unsafe = UnsafeUtil.UNSAFE;
 		long offset = 0;
 
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
 
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(null, from + offset));
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src + offset));
 	}
 
-	public static void copyMat(Matrix4f from, long to) {
+	public static void copyMat(Matrix4f src, long dst) {
 		Unsafe unsafe = UnsafeUtil.UNSAFE;
+
 		long offset = M00_OFFSET;
-		to -= M00_OFFSET;
+		// Little trick to reduce sums.
+		dst -= M00_OFFSET;
 
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
 
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
-		offset += 8;
-		unsafe.putLong(null, offset + to, unsafe.getLong(from, offset));
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
+		offset += LONG_BYTES;
+		unsafe.putLong(offset + dst, unsafe.getLong(src, offset));
 	}
 
 	public void pop() {

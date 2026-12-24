@@ -13,7 +13,7 @@ import java.nio.*;
 
 @SuppressWarnings("unused")
 public class GlStateTracker {
-	public static final boolean SKIP_CACHE = true;
+	public static final boolean SKIP_CACHE = false;
 
 	public static String VENDOR;
 
@@ -83,8 +83,7 @@ public class GlStateTracker {
 		if (name == GL11.GL_MODELVIEW_MATRIX) {
 			GlMatrixTracker.MODEL_VIEW_STACK.top().get(params);
 			return;
-		}
-		else if (name == GL11.GL_PROJECTION_MATRIX) {
+		} else if (name == GL11.GL_PROJECTION_MATRIX) {
 			GlMatrixTracker.PROJECTION_STACK.top().get(params);
 			return;
 		}

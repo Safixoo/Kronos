@@ -1,7 +1,5 @@
 package dev.safixo.client.render.gfx.state;
 
-import it.unimi.dsi.fastutil.ints.Int2ReferenceArrayMap;
-import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
 import org.lwjgl.opengl.*;
 
 import java.nio.*;
@@ -15,11 +13,14 @@ public class GlTextureTracker {
 	public static int BINDED_UNIT = 0;
 
 	public static final int[] TEXTURE_PER_UNIT = new int[GL13.GL_TEXTURE31 - GL13.GL_TEXTURE0 + 1];
-	public static final boolean[] ENABLED_TEXTURES = new boolean[GL13.GL_TEXTURE31 - GL13.GL_TEXTURE0 + 1];
+	public static final boolean[] ENABLED_2D_TEXTURES = new boolean[GL13.GL_TEXTURE31 - GL13.GL_TEXTURE0 + 1];
 
 	private static int LAST_VIEWPORT_WH = -1;
 	public static int LAST_TARGET = -1;
 	public static float MU, MV;
+
+	private static int LAST_FUNC;
+	private static float LAST_REF;
 
 	static {
 		Arrays.fill(TEXTURE_PER_UNIT, Integer.MIN_VALUE);
@@ -35,12 +36,15 @@ public class GlTextureTracker {
 
 		if (mask != LAST_VIEWPORT_WH || SKIP_CACHE) {
 			LAST_VIEWPORT_WH = mask;
+			GlStateTracker.flushDrawState();
 			GL11.glViewport(x, y, width, height);
 		}
 	}
 
 	public static void glCopyTexSubImage2D(int target, int level, int xoffset, int yoffset, int x, int y, int width, int height) {
 		GlStateTracker.flushDrawState();
+		GlDrawTracker.flushRasterState();
+
 		GL11.glCopyTexSubImage2D(target, level, xoffset, yoffset, x, y, width, height);
 	}
 
@@ -53,8 +57,6 @@ public class GlTextureTracker {
 	}
 
 	public static void glMultiTexCoord2f(int target, float u, float v) {
-		GlTextureTracker.assertActiveTexture();
-
 		if (SKIP_CACHE || LAST_TARGET != target || MV != v || MU != u) {
 			GL13.glMultiTexCoord2f(target, u, v);
 		}
@@ -70,15 +72,23 @@ public class GlTextureTracker {
 		ACTIVE_UNIT = target - GL13.GL_TEXTURE0;
 		if (SKIP_CACHE) {
 			GL13.glActiveTexture(target);
+			BINDED_UNIT = ACTIVE_UNIT;
 		}
 	}
 
 	public static void assertActiveTexture() {
 		if (ACTIVE_UNIT != BINDED_UNIT) {
-			GlDrawTracker.checkMismatchEnabledTexture(BINDED_UNIT);
+			if (GlDrawTracker.RASTER_CACHE) {
+				// If the current tracker is caching the texture enablement calls
+				// in the current unit, flush all those possible calls before the
+				// active texture is changed.
+				GlDrawTracker.tryFlushByTextureEnablement();
+			}
 
 			BINDED_UNIT = ACTIVE_UNIT;
 			GL13.glActiveTexture(BINDED_UNIT + GL13.GL_TEXTURE0);
+
+			GlDrawTracker.noticeTextureUnitChange();
 		}
 	}
 
@@ -96,7 +106,7 @@ public class GlTextureTracker {
 	}
 
 	public static void glActiveTextureARB(int texture) {
-		glActiveTexture(texture);
+		GlTextureTracker.glActiveTexture(texture);
 	}
 
 	public static int glGetTexLevelParameteri(int target, int level, int pname) {
@@ -120,15 +130,38 @@ public class GlTextureTracker {
 	}
 
 	public static void glAlphaFunc(int func, float ref) {
-		GL11.glAlphaFunc(func, ref);
+		if (LAST_FUNC != func || LAST_REF != ref || GlStateTracker.SKIP_CACHE) {
+			GlStateTracker.flushDrawState();
+			GlTextureTracker.assertActiveTexture();
+			GL11.glAlphaFunc(func, ref);
+
+			LAST_REF = ref;
+			LAST_FUNC = func;
+		}
 	}
 
 	public static void glTexParameteri(int target, int pname, int param) {
+		GlStateTracker.flushDrawState();
+		GlTextureTracker.assertActiveTexture();
 		GL11.glTexParameteri(target, pname, param);
 	}
 
 	public static void glTexParameterf(int target, int pname, float param) {
+		GlStateTracker.flushDrawState();
+		GlTextureTracker.assertActiveTexture();
 		GL11.glTexParameterf(target, pname, param);
+	}
+
+	public static void glTexParameter(int target, int pname, FloatBuffer buffer) {
+		GlStateTracker.flushDrawState();
+		GlTextureTracker.assertActiveTexture();
+		GL11.glTexParameter(target, pname, buffer);
+	}
+
+	public static void glTexParameter(int target, int pname, IntBuffer buffer) {
+		GlStateTracker.flushDrawState();
+		GlTextureTracker.assertActiveTexture();
+		GL11.glTexParameter(target, pname, buffer);
 	}
 
 	public static void glMultiTexCoord2fARB(int target, float u, float v) {

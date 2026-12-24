@@ -1,6 +1,5 @@
 package dev.safixo.client.render.gfx.state;
 
-import dev.safixo.client.util.ColorBGR8;
 import dev.safixo.client.util.MathExt;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap;
 import org.joml.Vector4f;
@@ -15,8 +14,7 @@ public class GlLightColorTracker {
 	private static final boolean SKIP_CACHE = GlStateTracker.SKIP_CACHE;
 
 	public static long LAST_COLOR_MATERIAL = -31;
-	public static int LAST_CLEAR_COLOR = 0;
-	public static int LAST_COLOR = -1;
+	private static float CR, CG, CB, CA;
 
 	private static final int MAX_LIGHTS = 4 + 1;
 	private static float R, G, B, A;
@@ -35,39 +33,53 @@ public class GlLightColorTracker {
 			GL11.glShadeModel(mode);
 		}
 
-		GlDrawTracker.setBitTracked(mode == GL11.GL_SMOOTH, GlDrawTracker.SMOOTH_MODEL_BIT);
+		GlDrawTracker.setTrackedBit(GlDrawTracker.SMOOTH_MODEL_BIT, mode == GL11.GL_SMOOTH);
 	}
 
 	public static void glClear(int mask) {
 		GlStateTracker.flushDrawState();
+
+		if ((mask & GL11.GL_DEPTH_BUFFER_BIT) != 0) {
+			// if the depth mask is not set enabled, the clear for depth would be disabled.
+			GlDrawTracker.flushRasterState();
+		}
+
 		GL11.glClear(mask);
 	}
 
 	public static void glClearDepth(double depth) {
 		GlStateTracker.flushDrawState();
+
+		// if the depth mask is not set enabled, the clear for depth would be disabled.
+		GlDrawTracker.flushRasterState();
+
 		GL11.glClearDepth(depth);
 	}
 
 	public static void glBlendFunc(int sFactor, int dFactor) {
-		if (SKIP_CACHE || !GlDrawTracker.RASTER_CACHE) {
-			GL11.glBlendFunc(sFactor, dFactor);
-			return;
-		}
+		GlDrawTracker.setBlendFunc(sFactor, dFactor);
 
 		if (sFactor > 0xFFFF || dFactor > 0xFFFF) {
 			throw new IllegalArgumentException();
 		}
 
-		GlDrawTracker.setBlendFunc(sFactor, dFactor);
+		if (SKIP_CACHE || !GlDrawTracker.RASTER_CACHE) {
+			GlStateTracker.flushDrawState();
+			GL11.glBlendFunc(sFactor, dFactor);
+		}
 	}
 
 	public static void glColor3f(float red, float green, float blue) {
-		if (R != red || G != green || B != blue || SKIP_CACHE) {
+		int ri = (int) (red * 255);
+		int gi = (int) (green * 255);
+		int bi = (int) (blue * 255);
+
+		if (R != ri || G != gi || B != bi || SKIP_CACHE) {
 			GlStateTracker.flushDrawState();
-			R = red;
-			G = green;
-			B = blue;
-			A = 1.0F;
+			R = ri;
+			G = gi;
+			B = bi;
+			A = 255;
 			GL11.glColor3f(red, green, blue);
 		}
 	}
@@ -77,21 +89,28 @@ public class GlLightColorTracker {
 			glColor3f(red, green, blue); return;
 		}
 
-		if (R != red || G != green || B != blue || A != alpha || SKIP_CACHE) {
+		int ri = (int) (red * 255);
+		int gi = (int) (green * 255);
+		int bi = (int) (blue * 255);
+		int ai = (int) (alpha * 255);
+
+		if (R != ri || G != gi || B != bi || A != ai || SKIP_CACHE) {
 			GlStateTracker.flushDrawState();
-			R = red;
-			G = green;
-			B = blue;
-			A = alpha;
+			R = ri;
+			G = gi;
+			B = bi;
+			A = ai;
 			GL11.glColor4f(red, green, blue, alpha);
 		}
 	}
 
 	public static void glClearColor(float red, float green, float blue, float alpha) {
-		int clearColor = ColorBGR8.packColor(red, green, blue) | (int) (alpha * 255.0f) << 24;
-
-		if (LAST_CLEAR_COLOR != clearColor || SKIP_CACHE) {
-			LAST_CLEAR_COLOR = clearColor;
+		if (CR != red || CG != green || CB != blue || CA != alpha || SKIP_CACHE) {
+			GlStateTracker.flushDrawState();
+			CR = red;
+			CG = green;
+			CB = blue;
+			CA = alpha;
 			GL11.glClearColor(red, green, blue, alpha);
 		}
 	}

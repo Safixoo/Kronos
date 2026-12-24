@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 
+@SuppressWarnings("unused")
 public class GlImmediateTracker {
 	public static boolean IMMEDIATE_DRAWING;
 	private static float NX, NY, NZ;
@@ -25,6 +26,7 @@ public class GlImmediateTracker {
 				NY = y;
 				NZ = z;
 			}
+			GlStateTracker.flushDrawState();
 			GL11.glNormal3f(x, y, z);
 		}
 	}

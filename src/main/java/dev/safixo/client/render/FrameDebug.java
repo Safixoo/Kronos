@@ -67,7 +67,7 @@ public class FrameDebug {
 			return;
 		}
 
-		if (Math.abs(lastTime - System.nanoTime()) > 800_000_000) {
+		if (Math.abs(lastTime - System.nanoTime()) > 1_700_000_000) {
 			StringBuilder stringBuilder = new StringBuilder().append(System.lineSeparator());
 
 			stringBuilder.append("DRAWS DEBUG:").append(System.lineSeparator());

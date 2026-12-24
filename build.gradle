@@ -68,6 +68,7 @@ jar {
 
 runClient {
     jvmArgs += "-Dfml.coreMods.load=dev.safixo.KronosCoreMod"
+    jvmArgs += "-Dkronos.environment=dev"
 }
 
 processResources {
