@@ -1,16 +1,11 @@
-#version 110
-#extension GL_EXT_gpu_shader4 : enable
+#version 330
 
-#define CLOUD_WIDTH 12.0
+in vec4 v_VertInfo;
 
-in float v_Distance;
-in vec4 v_Color;
-
-uniform int u_Distance;
+uniform float u_Distance;
+uniform vec4 u_Color;
 
 void main() {
-    float cellDistance = float(u_Distance);
-
-    float factor = 1.0 - smoothstep(cellDistance * 0.65, cellDistance, v_Distance);
-    gl_FragColor = vec4(v_Color.rgb, v_Color.a * factor);
+    float factor = 1.0 - smoothstep(u_Distance * 0.65, u_Distance, v_VertInfo.w);
+    gl_FragColor = vec4(v_VertInfo.rgb, factor) * u_Color;
 }

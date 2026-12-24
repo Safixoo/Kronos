@@ -1,6 +1,7 @@
 package dev.safixo.client.render;
 
 import dev.safixo.client.render.gfx.buffer.GlVertexBuffer;
+import dev.safixo.client.render.gfx.display_list.DisplayListRecorder;
 import dev.safixo.client.render.gfx.state.GlDrawTracker;
 import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.util.MathExt;
@@ -23,8 +24,10 @@ import java.util.Arrays;
 // - Compacts vertex format based in the used attributes (vanilla uses 32-byte at all times).
 // - Overall more optimized and clean code.
 public class ImprovedTessellator extends Tessellator {
-	private static final Reference2ReferenceArrayMap<Thread, ImprovedTessellator> TESSELLATORS = new Reference2ReferenceArrayMap<>(16);
 	private static final boolean INSTANT_FLUSH = false;
+	private static final boolean DEBUG_THREADING = false;
+
+	private static final Reference2ReferenceArrayMap<Thread, ImprovedTessellator> TESSELLATORS = new Reference2ReferenceArrayMap<>(64);
 
 	protected static final byte[] STRIDES = new byte[0b1111 + 1];
 	private static final int MIN_ALLOC = 512 * 1024;
@@ -55,7 +58,8 @@ public class ImprovedTessellator extends Tessellator {
 	public int flags, color, light, normal;
 
 	static {
-		Tessellator.instance = getTessellator();
+		Tessellator.instance = null;
+
 		for (int flagInd = 0; flagInd <= 0b1111; flagInd++) {
 			int stride = 12;
 
@@ -91,11 +95,11 @@ public class ImprovedTessellator extends Tessellator {
 	}
 
 	public static ImprovedTessellator getTessellator() {
-		Thread thread = Thread.currentThread();
-		ImprovedTessellator tes = TESSELLATORS.get(Thread.currentThread());
+		Thread curr = Thread.currentThread();
+		ImprovedTessellator tes = TESSELLATORS.get(curr);
 
 		if (tes == null) {
-			TESSELLATORS.put(thread, tes = new ImprovedTessellator());
+			TESSELLATORS.put(curr, tes = new ImprovedTessellator());
 		}
 
 		return tes;
@@ -175,8 +179,6 @@ public class ImprovedTessellator extends Tessellator {
 
 		if (byteCount == 0) {
 			this.flags = 0;
-			this.disabledColor = false;
-
 			return 0;
 		}
 
@@ -194,13 +196,11 @@ public class ImprovedTessellator extends Tessellator {
 		}
 
 		this.flags = 0;
-		this.disabledColor = false;
-
 		return byteCount;
 	}
 
 	public void flushState() {
-		if (this.headPtr == this.vertexPtr || this.drawRecorder.getDrawCount() == 0) {
+		if (this.drawRecorder.getDrawCount() == 0 || DisplayListRecorder.isRecordingList()) {
 			return;
 		}
 
@@ -249,16 +249,17 @@ public class ImprovedTessellator extends Tessellator {
 			this.flushState();
 		}
 
-		this.dx = 0;
-		this.dy = 0;
-		this.dz = 0;
-
+		this.disabledColor = false;
 		this.drawMode = drawMode;
 		this.flags = 0;
 	}
 
 	@Override
 	public void setTextureUV(double u, double v) {
+		if (DEBUG_THREADING && this != getTessellator()) {
+			throw new IllegalArgumentException("Accessing a Tessellator from the wrong thread!");
+		}
+
 		this.u = (float) u;
 		this.v = (float) v;
 
@@ -267,6 +268,10 @@ public class ImprovedTessellator extends Tessellator {
 
 	@Override
 	public void setBrightness(int light) {
+		if (DEBUG_THREADING && this != getTessellator()) {
+			throw new IllegalArgumentException("Accessing a Tessellator from the wrong thread!");
+		}
+
 		this.light = light;
 		this.flags |= VERTEX_LIGHT;
 	}
@@ -292,6 +297,10 @@ public class ImprovedTessellator extends Tessellator {
 			return;
 		}
 
+		if (DEBUG_THREADING && this != getTessellator()) {
+			throw new IllegalArgumentException("Accessing a Tessellator from the wrong thread!");
+		}
+
 		r &= 0xFF;
 		g &= 0xFF;
 		b &= 0xFF;
@@ -307,6 +316,10 @@ public class ImprovedTessellator extends Tessellator {
 	}
 
 	public void writeVertex(double x, double y, double z) {
+		if (DEBUG_THREADING && this != getTessellator()) {
+			throw new IllegalArgumentException("Accessing a Tessellator from the wrong thread!");
+		}
+
 		long ptr = this.headPtr;
 		int flags = this.flags;
 
@@ -391,11 +404,19 @@ public class ImprovedTessellator extends Tessellator {
 
 	@Override
 	public void disableColor() {
-		this.disabledColor = true;
+		this.disableColor(true);
+	}
+
+	public void disableColor(boolean bool) {
+		this.disabledColor = bool;
 	}
 
 	@Override
 	public void setNormal(float normalX, float normalY, float normalZ) {
+		if (DEBUG_THREADING && this != getTessellator()) {
+			throw new IllegalArgumentException("Accessing a Tessellator from the wrong thread!");
+		}
+
 		this.normal = MathExt.packedNormal(normalX, normalY, normalZ);
 		this.flags |= VERTEX_NORMAL;
 	}

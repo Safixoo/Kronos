@@ -1,24 +1,23 @@
-#version 110
-#extension GL_EXT_gpu_shader4 : enable
+#version 330
 
-attribute vec3 a_Position;
-attribute vec3 a_Color;
+out vec4 v_VertInfo;
 
-varying vec4 v_Color;
-varying vec2 v_Uv;
-varying float v_Distance;
-
-uniform vec4 u_Color;
+uniform ivec2 u_PlayerCell;
 uniform vec3 u_CloudOffset;
+uniform mat4 u_Mvp;
 
-#define CLOUD_WIDTH 12.0
-#define CLOUD_ALPHA 0.8
-#define CLOUD_SCALE vec3(CLOUD_WIDTH, 1.0, CLOUD_WIDTH)
+uniform usamplerBuffer u_CloudBuffer;
+uniform vec4 u_Vertices[24];
+
+vec3 getVertexPosition(uvec4 vertexData) {
+    vertexData &= 0xFFu;
+    return vec3(vertexData.xwy) + u_Vertices[int(vertexData.z) + (gl_VertexID & 3)].xyz;
+}
 
 void main() {
-    vec4 position = vec4((a_Position * CLOUD_SCALE) + u_CloudOffset, 1.0);
-    gl_Position = gl_ModelViewProjectionMatrix * position;
+    uvec4 vertexData = texelFetch(u_CloudBuffer, gl_VertexID >> 2);
+    vec3 cloudPosition = getVertexPosition(vertexData) + u_CloudOffset;
+    gl_Position = u_Mvp * vec4(cloudPosition, 1.0);
 
-    v_Distance = length(position);
-    v_Color = vec4(a_Color * u_Color.rgb, u_Color.a * CLOUD_ALPHA);
+    v_VertInfo = vec4(vertexData.rgb >> 8u, length(cloudPosition));
 }
