@@ -17,6 +17,7 @@ import dev.safixo.client.render.pipelines.terrain.sorting.BSPReader;
 import dev.safixo.client.render.pipelines.terrain.sorting.BSPWriter;
 import dev.safixo.client.render.vertex.TerrainQuadInterceptor;
 import dev.safixo.client.render.vertex.VertexWriter;
+import dev.safixo.client.util.Direction;
 import dev.safixo.client.util.MeshDirection;
 import dev.safixo.client.util.data.CameraData;
 import dev.safixo.client.util.data.PrimitivesFlags;
@@ -44,7 +45,7 @@ public class SectionMesher {
 
 	private final CullSetGenerator cullSet = new CullSetGenerator();
 	private final FluidMesher fluidMesher = new FluidMesher();
-	private final RenderBlocks renderBlocks = new RenderBlocks();
+	private RenderBlocks renderBlocks = new RenderBlocks();
 
 	private int currentPass;
 	private SectionTask currentTask;
@@ -70,23 +71,30 @@ public class SectionMesher {
 		this.voxelMesher.reloadGameState();
 		this.voxelMesherCenter.reloadGameState();
 
+		this.renderBlocks = new RenderBlocks(task.cache);
 		this.pipeline = pipeline;
 		this.tessellator = ImprovedTessellator.getTessellator();
 		this.currentTask = task;
 		this.renderBlocks.blockAccess = task.cache;
 
+
 		for (VertexWriter writer : task.getWriters()) {
 			writer.reset();
 			writer.setQuadReceiver(this.quadInterceptor);
-
-			setupTranslation(task.section, writer);
 		}
 
+		this.tessellator.startDrawingQuads();
 		this.quadInterceptor.setWriters(task.getWriters(), task.getTranslucentWriter());
 
 		CameraData camera = task.camera;
 		SectionRender section = task.section;
 		SectionCache sectionCache = task.cache;
+
+		this.tessellator.setTranslation(
+			-(section.blockX & ~RegionConstants.BLOCK_BITS_X),
+			-(section.blockY & ~RegionConstants.BLOCK_BITS_Y),
+			-(section.blockZ & ~RegionConstants.BLOCK_BITS_Z)
+		);
 
 		ModelColorizer.setColorizer(sectionCache.getColorizer());
 
@@ -151,6 +159,10 @@ public class SectionMesher {
 		int blockY = y + section.blockY;
 		int blockZ = z + section.blockZ;
 
+		if (cache.getBlockId(blockX, blockY + 1, blockZ) == Block.snow.blockID) {
+			cullMask &= ~Direction.UP_BIT;
+		}
+
 		if (PrimitivesFlags.isVoxelLike(blockId)) {
 			if (x > 0 && x < 15 && y > 0 && y < 15 && z > 0 && z < 15) {
 				this.voxelMesherCenter.meshVoxel(task, Block.blocksList[blockId], blockX, blockY, blockZ, cullMask);
@@ -176,9 +188,14 @@ public class SectionMesher {
 				this.tessellator.setVertexRedirector(writer = task.getSolidWriter(MeshDirection.GENERIC));
 			}
 
-			setupTranslation(section, writer);
-			Block block = Block.blocksList[blockId];
+			this.tessellator.setTranslation(
+				-(section.blockX & ~RegionConstants.BLOCK_BITS_X),
+				-(section.blockY & ~RegionConstants.BLOCK_BITS_Y),
+				-(section.blockZ & ~RegionConstants.BLOCK_BITS_Z)
+			);
+			this.tessellator.disableColor(false);
 
+			Block block = Block.blocksList[blockId];
 			this.quadInterceptor.setCursor(block, this.pos.set(blockX, blockY, blockZ));
 
 			if (block.getRenderType() == FLUID_RENDER_TYPE) {
@@ -187,15 +204,6 @@ public class SectionMesher {
 				this.renderBlocks.renderBlockByRenderType(block, blockX, blockY, blockZ);
 			}
 		}
-	}
-
-	private static void setupTranslation(SectionRender section, VertexWriter writer) {
-		// Region translation-offset.
-		writer.setTranslation(
-			-(section.blockX & ~RegionConstants.BLOCK_BITS_X),
-			-(section.blockY & ~RegionConstants.BLOCK_BITS_Y),
-			-(section.blockZ & ~RegionConstants.BLOCK_BITS_Z)
-		);
 	}
 
 	public void addTileEntity(TileEntity tileEntity) {

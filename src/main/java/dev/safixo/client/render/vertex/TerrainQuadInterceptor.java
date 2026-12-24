@@ -12,6 +12,8 @@ import net.minecraft.block.Block;
 import org.joml.Vector3i;
 
 public class TerrainQuadInterceptor implements IQuadReceiver {
+	private static final boolean MODIFY_ATTRIBUTES = true;
+
 	private final QuadLightData out = new QuadLightData();
 
 	private LightPipeline pipeline;
@@ -56,22 +58,24 @@ public class TerrainQuadInterceptor implements IQuadReceiver {
 
 	@Override
 	public int writeQuad(Quad quad, long ptr) {
-		boolean shade = false;
+		if (MODIFY_ATTRIBUTES) {
+			boolean shade = false;
 
-		for (int i = 0; i < 4; i++) {
-			int color = quad.getColor(i) & 0xFFFFFF;
+			for (int i = 0; i < 4; i++) {
+				int color = quad.getColor(i) & 0xFFFFFF;
 
-			if (color != this.blockColor) {
-				shade = true;
-				break;
+				if (color != 0xFFFFFF) {
+					shade = true;
+					break;
+				}
 			}
-		}
 
-		this.pipeline.calculate(Block.blocksList[this.blockId], quad, this.pos, this.out, quad.getNormalEnum(), shade);
+			this.pipeline.calculate(Block.blocksList[this.blockId], quad, this.pos, this.out, quad.getNormalEnum(), shade);
 
-		for (int i = 0; i < 4; i++) {
-			quad.setLight(i, this.out.lm[i]);
-			quad.setColor(i, ColorBGR8.mulColor(this.blockColor, this.out.br[i]));
+			for (int i = 0; i < 4; i++) {
+				quad.setLight(i, this.out.lm[i]);
+				quad.setColor(i, ColorBGR8.mulColor(this.blockColor, this.out.br[i]));
+			}
 		}
 
 		// If the quad normal is aligned, reassign the quad to a different vertex writer for block-face culling purposes.

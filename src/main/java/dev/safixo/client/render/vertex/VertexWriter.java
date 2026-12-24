@@ -213,12 +213,6 @@ public class VertexWriter {
 		this.tess.color = color;
 	}
 
-	public void setTranslation(double x, double y, double z) {
-		this.tess.dx = x;
-		this.tess.dy = y;
-		this.tess.dz = z;
-	}
-
 	public int getColor() {
 		return this.tess.color;
 	}

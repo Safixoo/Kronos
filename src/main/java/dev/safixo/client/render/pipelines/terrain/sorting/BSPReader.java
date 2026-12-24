@@ -1,7 +1,6 @@
 package dev.safixo.client.render.pipelines.terrain.sorting;
 
 import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
-import dev.safixo.client.util.MathExt;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
 
 import java.util.Arrays;
@@ -23,6 +22,12 @@ public class BSPReader {
 	private static final int BACK_INDEX  = 0;
 	private static final int FRONT_INDEX = 1;
 	private static final int PLANE_MASK  = 2;
+
+	private static final int POSITION_BITS = 19;
+	private static final float UNORM_SCALE = (float) ((1 << POSITION_BITS) / (double) (MAX_DIAMETER + RADIUS * 2));
+
+	private static final float MIN = -RADIUS + 1.0F;
+	private static final float MAX = MAX_DIAMETER + RADIUS - 1.0F;
 
 	static {
 		if (BACK != BACK_INDEX) throw new IllegalArgumentException();
@@ -99,16 +104,24 @@ public class BSPReader {
 		this.quadData = quadData;
 	}
 
-	public static int[] getPlayerEye(float x, float y, float z) {
-		x = MathExt.clamp(x, -RADIUS + 0.5F, MAX_DIAMETER + RADIUS - 0.5F);
-		y = MathExt.clamp(y, -RADIUS + 0.5F, MAX_DIAMETER + RADIUS - 0.5F);
-		z = MathExt.clamp(z, -RADIUS + 0.5F, MAX_DIAMETER + RADIUS - 0.5F);
+	public static void fillPlayerEye(int[] eye, float x, float y, float z) {
+		eye[0] = getUNorm(clamp(x));
+		eye[1] = getUNorm(clamp(y));
+		eye[2] = getUNorm(clamp(z));
+	}
 
-		return new int[] {
-			getUNorm(x),
-			getUNorm(y),
-			getUNorm(z)
-		};
+	private static float clamp(float a) {
+		if (a > MAX) {
+			a = MAX;
+		} else if (a < MIN) {
+			a = MIN;
+		}
+
+		return a;
+	}
+
+	private static int getUNorm(float a) {
+		return (int) ((a + RADIUS) * UNORM_SCALE);
 	}
 
 	public int traverseBackFront(int[] eye, IndexBufferWriter indexWriter) {
@@ -241,9 +254,5 @@ public class BSPReader {
 
 	private static int getFrontValue(int planeMask) {
 		return planeMask & 0b1;
-	}
-
-	private static int getUNorm(float a) {
-		return (int) (((a + RADIUS) / (MAX_DIAMETER + RADIUS * 2)) * (1 << 19));
 	}
 }

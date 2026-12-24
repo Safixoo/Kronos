@@ -36,6 +36,10 @@ public class SectionSet {
 		this.updateSectionArray(manager, lastCamera, worldChanged);
 	}
 
+	private static int getRadiusFromRenderDistance(int renderDistance) {
+		return renderDistance + (6 / renderDistance) + 1;
+	}
+
 	public void clearVisibilityState(CullerQueue cullerQueue) {
 		final short[] visSet = this.visibilitySet;
 		final int[] graphIndices = cullerQueue.getGraphQueue();

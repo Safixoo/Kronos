@@ -28,21 +28,19 @@ import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
 
 @SuppressWarnings("unused")
 public class MinecraftHook {
 	private static final int ITEM_STRIDE = 24;
-
+	private static final boolean SHOULD_USE_FAST_PATH = false;
 
 	public static String PROFILING_TARGET;
 	public static boolean FAST_ENTITY_PATH;
-	public static ResourceLocation ENTITY_TEX;
 
 	public static Thread MAIN_THREAD;
 
 	public static void checkGLError(Minecraft minecraft, String str) {
-		if (!PrimitivesFlags.DETECTED) {
+		if (!PrimitivesFlags.PROCESSED) {
 			PrimitivesFlags.processDevInfo();
 		}
 
@@ -50,13 +48,15 @@ public class MinecraftHook {
 	}
 
 	public static void bindTexture(Render render, ResourceLocation resource) {
-		MinecraftHook.ENTITY_TEX = resource;
-
 		if (MinecraftHook.FAST_ENTITY_PATH && ModelQueue.INSTANCE.textureMap.containsKey(resource)) {
 			return;
 		}
 
 		Minecraft.getMinecraft().renderEngine.bindTexture(resource);
+	}
+
+	public static void yield() {
+
 	}
 
 	public static Vec3 getVecFromPool(Vec3Pool pool, double x, double y, double z) {
@@ -80,7 +80,7 @@ public class MinecraftHook {
 
 		boolean fastPath = FAST_ENTITY_PATH;
 
-		FAST_ENTITY_PATH = prof.equals("entities") && PROFILING_TARGET.equals("global") && GlMatrixTracker.EMULATE_STACK;
+		FAST_ENTITY_PATH = SHOULD_USE_FAST_PATH && prof.equals("entities") && PROFILING_TARGET.equals("global") && GlMatrixTracker.EMULATE_STACK;
 		PROFILING_TARGET = prof;
 
 		if (fastPath && !FAST_ENTITY_PATH) {
@@ -88,16 +88,7 @@ public class MinecraftHook {
 		}
 
 		if (!fastPath && FAST_ENTITY_PATH) {
-			ModelQueue.INSTANCE.viewMatrix = new Matrix4f(GlMatrixTracker.MODEL_VIEW_STACK.top()).invert();
-		}
-
-		if (false) {
-			int light = MathExt.getLightmapCoord(15, 15);
-
-			int j = light % 65536;
-			int k = light / 65536;
-
-			GL13.glMultiTexCoord2f(GL13.GL_TEXTURE1, j, k);
+			ModelQueue.INSTANCE.setViewMatrix(new Matrix4f(GlMatrixTracker.MODEL_VIEW_STACK.top()).invert());
 		}
 	}
 
@@ -126,25 +117,22 @@ public class MinecraftHook {
 
 		Matrix4f matrix = GlMatrixTracker.MODEL_VIEW_STACK.top();
 
-		if (matrix.m22() > -EPSILON_Z) {
-			// Front quad.
-			ptr = addVertex(ptr, 0.0F, 0.0F, 0.0F, minU, minV, FRONT_NORMAL);
-			ptr = addVertex(ptr, 1.0F, 0.0F, 0.0F, maxU, minV, FRONT_NORMAL);
-			ptr = addVertex(ptr, 1.0F, 1.0F, 0.0F, maxU, maxV, FRONT_NORMAL);
-			ptr = addVertex(ptr, 0.0F, 1.0F, 0.0F, minU, maxV, FRONT_NORMAL);
-		}
-		if (matrix.m22() < EPSILON_Z) {
-			// Behind quad.
-			ptr = addVertex(ptr, 0.0F, 1.0F, -scale, minU, maxV, BEHIND_NORMAL);
-			ptr = addVertex(ptr, 1.0F, 1.0F, -scale, maxU, maxV, BEHIND_NORMAL);
-			ptr = addVertex(ptr, 1.0F, 0.0F, -scale, maxU, minV, BEHIND_NORMAL);
-			ptr = addVertex(ptr, 0.0F, 0.0F, -scale, minU, minV, BEHIND_NORMAL);
+		// Front quad.
+		ptr = addVertex(ptr, 0.0F, 0.0F, 0.0F, minU, minV, FRONT_NORMAL);
+		ptr = addVertex(ptr, 1.0F, 0.0F, 0.0F, maxU, minV, FRONT_NORMAL);
+		ptr = addVertex(ptr, 1.0F, 1.0F, 0.0F, maxU, maxV, FRONT_NORMAL);
+		ptr = addVertex(ptr, 0.0F, 1.0F, 0.0F, minU, maxV, FRONT_NORMAL);
 
-			ptr = addVertex(ptr, 0.0F, 1.0F, -scale, minU, maxV, BEHIND_NORMAL);
-			ptr = addVertex(ptr, 1.0F, 1.0F, -scale, maxU, maxV, BEHIND_NORMAL);
-			ptr = addVertex(ptr, 1.0F, 0.0F, -scale, maxU, minV, BEHIND_NORMAL);
-			ptr = addVertex(ptr, 0.0F, 0.0F, -scale, minU, minV, BEHIND_NORMAL);
-		}
+		// Behind quad.
+		ptr = addVertex(ptr, 0.0F, 1.0F, -scale, minU, maxV, BEHIND_NORMAL);
+		ptr = addVertex(ptr, 1.0F, 1.0F, -scale, maxU, maxV, BEHIND_NORMAL);
+		ptr = addVertex(ptr, 1.0F, 0.0F, -scale, maxU, minV, BEHIND_NORMAL);
+		ptr = addVertex(ptr, 0.0F, 0.0F, -scale, minU, minV, BEHIND_NORMAL);
+
+		ptr = addVertex(ptr, 0.0F, 1.0F, -scale, minU, maxV, BEHIND_NORMAL);
+		ptr = addVertex(ptr, 1.0F, 1.0F, -scale, maxU, maxV, BEHIND_NORMAL);
+		ptr = addVertex(ptr, 1.0F, 0.0F, -scale, maxU, minV, BEHIND_NORMAL);
+		ptr = addVertex(ptr, 0.0F, 0.0F, -scale, minU, minV, BEHIND_NORMAL);
 
 		float invWidth = 1.0f / width;
 		float invHeight = 1.0f / height;
@@ -162,21 +150,17 @@ public class MinecraftHook {
 			float relW = i * invWidth;
 			float u = minU + (maxU - minU) * relW - halfTexelU;
 
-			if (matrix.m02() > -EPSILON_Z) {
-				// +X
-				ptr = addVertex(ptr, relW + invWidth, 1.0F, -scale, u, maxV, RIGHT_NORMAL);
-				ptr = addVertex(ptr, relW + invWidth, 1.0F, 0.0F, u, maxV, RIGHT_NORMAL);
-				ptr = addVertex(ptr, relW + invWidth, 0.0F, 0.0F, u, minV, RIGHT_NORMAL);
-				ptr = addVertex(ptr, relW + invWidth, 0.0F, -scale, u, minV, RIGHT_NORMAL);
-			}
-			if (matrix.m02() < EPSILON_Z) {
-				// -X
-				ptr = addVertex(ptr, relW, 0.0F, -scale, u, minV, LEFT_NORMAL);
-				ptr = addVertex(ptr, relW, 0.0F, 0.0F, u, minV, LEFT_NORMAL);
-				ptr = addVertex(ptr, relW, 1.0F, 0.0F, u, maxV, LEFT_NORMAL);
-				ptr = addVertex(ptr, relW, 1.0F, -scale, u, maxV, LEFT_NORMAL);
-			}
+			// +X
+			ptr = addVertex(ptr, relW + invWidth, 1.0F, -scale, u, maxV, RIGHT_NORMAL);
+			ptr = addVertex(ptr, relW + invWidth, 1.0F, 0.0F, u, maxV, RIGHT_NORMAL);
+			ptr = addVertex(ptr, relW + invWidth, 0.0F, 0.0F, u, minV, RIGHT_NORMAL);
+			ptr = addVertex(ptr, relW + invWidth, 0.0F, -scale, u, minV, RIGHT_NORMAL);
 
+			// -X
+			ptr = addVertex(ptr, relW, 0.0F, -scale, u, minV, LEFT_NORMAL);
+			ptr = addVertex(ptr, relW, 0.0F, 0.0F, u, minV, LEFT_NORMAL);
+			ptr = addVertex(ptr, relW, 1.0F, 0.0F, u, maxV, LEFT_NORMAL);
+			ptr = addVertex(ptr, relW, 1.0F, -scale, u, maxV, LEFT_NORMAL);
 		}
 
 		ver.headPtr = ptr;
@@ -189,20 +173,17 @@ public class MinecraftHook {
 			float relH = i * invHeight;
 			float v = minV + (maxV - minV) * relH - haltTexelV;
 
-			if (matrix.m12() > -EPSILON_Z) {
-				// +Y
-				ptr = addVertex(ptr, 0.0F, relH + invHeight - EPSILON, 0.0F, minU, v, TOP_NORMAL);
-				ptr = addVertex(ptr, 1.0F, relH + invHeight - EPSILON, 0.0F, maxU, v, TOP_NORMAL);
-				ptr = addVertex(ptr, 1.0F, relH + invHeight - EPSILON, -scale, maxU, v, TOP_NORMAL);
-				ptr = addVertex(ptr, 0.0F, relH + invHeight - EPSILON, -scale, minU, v, TOP_NORMAL);
-			}
-			if (matrix.m12() < EPSILON_Z) {
-				// -Y
-				ptr = addVertex(ptr, 1.0F, relH + EPSILON, 0.0F, maxU, v, BOTTOM_NORMAL);
-				ptr = addVertex(ptr, 0.0F, relH + EPSILON, 0.0F, minU, v, BOTTOM_NORMAL);
-				ptr = addVertex(ptr, 0.0F, relH + EPSILON, -scale, minU, v, BOTTOM_NORMAL);
-				ptr = addVertex(ptr, 1.0F, relH + EPSILON, -scale, maxU, v, BOTTOM_NORMAL);
-			}
+			// +Y
+			ptr = addVertex(ptr, 0.0F, relH + invHeight - EPSILON, 0.0F, minU, v, TOP_NORMAL);
+			ptr = addVertex(ptr, 1.0F, relH + invHeight - EPSILON, 0.0F, maxU, v, TOP_NORMAL);
+			ptr = addVertex(ptr, 1.0F, relH + invHeight - EPSILON, -scale, maxU, v, TOP_NORMAL);
+			ptr = addVertex(ptr, 0.0F, relH + invHeight - EPSILON, -scale, minU, v, TOP_NORMAL);
+
+			// -Y
+			ptr = addVertex(ptr, 1.0F, relH + EPSILON, 0.0F, maxU, v, BOTTOM_NORMAL);
+			ptr = addVertex(ptr, 0.0F, relH + EPSILON, 0.0F, minU, v, BOTTOM_NORMAL);
+			ptr = addVertex(ptr, 0.0F, relH + EPSILON, -scale, minU, v, BOTTOM_NORMAL);
+			ptr = addVertex(ptr, 1.0F, relH + EPSILON, -scale, maxU, v, BOTTOM_NORMAL);
 		}
 
 		ver.flags = ImprovedTessellator.VERTEX_UV | ImprovedTessellator.VERTEX_NORMAL;
@@ -238,30 +219,28 @@ public class MinecraftHook {
 		Chunk chunk = world.getChunkFromChunkCoords(chunkX, chunkZ);
 
 		ExtendedBlockStorage blockStorage = chunk.getBlockStorageArray()[y >> 4];
-		int blockLight = 0;
-		int skyLight = 0;
+		int light = 0;
 
 		if (blockStorage != null) {
 			int blockIndex = SectionCache.makeBlockIndex(x & 15, y & 15, z & 15);
 
 			byte[] blockLightArray = blockStorage.getBlocklightArray().data;
-			blockLight = NibbleUtil.getNibble(blockLightArray, blockIndex);
+			byte[] skyLightArray = blockStorage.getSkylightArray() == null ? null : blockStorage.getSkylightArray().data;
 
-			if (blockStorage.getSkylightArray() != null && !world.provider.hasNoSky) {
-				byte[] skyLightArray = blockStorage.getSkylightArray().data;
-				skyLight = NibbleUtil.getNibble(skyLightArray, blockIndex);
-			}
+			light = NibbleUtil.getLightNibbleNullable(skyLightArray, blockLightArray, blockIndex, minBlockLight);
 		} else if (chunk.canBlockSeeTheSky(x & 15, y, z & 15)) {
-			skyLight = 15;
+			light = MathExt.getLightmapCoord(15, 0);
 		}
 
-		return MathExt.getLightmapCoord(skyLight, Math.max(minBlockLight, blockLight));
+		return light;
 	}
 
+	// Replaces chunk provider by our own version that is faster and provides extra info for the renderer.
 	public static IChunkProvider createChunkProvider(WorldClient worldClient) {
 		return worldClient.clientChunkProvider = new ClientChunkListener(worldClient);
 	}
 
+	// Culling function for Snow!
 	public static boolean shouldSideBeRendered(BlockSnow blockSnow, IBlockAccess worldAccess, int x, int y, int z, int dir) {
 		if (dir == Direction.UP && blockSnow.getBlockBoundsMaxY() < 1.0f) {
 			return true;
@@ -269,11 +248,7 @@ public class MinecraftHook {
 
 		int blockId = worldAccess.getBlockId(x, y, z);
 
-		if (PrimitivesFlags.isFullBlock(blockId) || (dir > Direction.UP && blockId == Block.snow.blockID && shouldCullSnowSide(blockSnow, worldAccess, x, y, z))) {
-			return false;
-		}
-
-		return true;
+		return !PrimitivesFlags.isFullBlock(blockId) && (dir <= Direction.UP || blockId != Block.snow.blockID || !shouldCullSnowSide(blockSnow, worldAccess, x, y, z));
 	}
 
 	private static boolean shouldCullSnowSide(BlockSnow block, IBlockAccess worldAccess, int x, int y, int z) {
@@ -290,11 +265,10 @@ public class MinecraftHook {
 		Minecraft.getMinecraft().getTextureManager().bindTexture(render.locationLightMap);
 
 		if (!SETUP_LIGHTING) {
-			float scale = 1.0f / 256.0f;
 			GL11.glMatrixMode(GL11.GL_TEXTURE);
 
 			GL11.glLoadIdentity();
-			GL11.glScalef(scale, scale, scale);
+			GL11.glScalef(1.0f / 256.0f, 1.0f / 256.0f, 1.0f / 256.0f);
 			GL11.glTranslatef(8.0F, 8.0F, 8.0F);
 
 			GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -306,7 +280,7 @@ public class MinecraftHook {
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, 10242, 10496);
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, 10243, 10496);
 
-			GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+			GL11.glColor3f(1.0F, 1.0F, 1.0F);
 			SETUP_LIGHTING = true;
 		}
 

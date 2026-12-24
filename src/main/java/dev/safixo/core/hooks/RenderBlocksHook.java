@@ -26,7 +26,7 @@ public class RenderBlocksHook {
 			return cache.sendVoxelToMesher(block, x, y, z);
 		}
 
-		if (Minecraft.isAmbientOcclusionEnabled() && Block.lightValue[block.blockID] == 0) {
+		if (MinecraftHook.isAmbientOcclusionEnabled() && Block.lightValue[block.blockID] == 0) {
 			if (render.partialRenderBounds) {
 				return render.renderStandardBlockWithAmbientOcclusionPartial(block, x, y, z, r, g, b);
 			} else {

@@ -30,6 +30,10 @@ public class FontRendererHook {
 
 	private static final Field CHAR_WIDTH_OF = HookUtils.getField(FontRenderer.class, "d", "d");
 
+	static int currentColor;
+	static float[] charWidthOf;
+	static int[] charWidth;
+
 	public static int renderString(FontRenderer fr, String text, int posX, int posZ, int color, boolean margin) {
 		if (text == null || text.isEmpty()) {
 			return 0;
@@ -124,10 +128,6 @@ public class FontRendererHook {
 			currentColor = fr.textColor;
 		}
 	}
-
-	static int currentColor;
-	static float[] charWidthOf;
-	static int[] charWidth;
 
 	static float charWidth(int index) {
 		return charWidth != null ? charWidth[index] : charWidthOf[index];

@@ -4,8 +4,7 @@ import dev.safixo.client.render.pipelines.clouds.CloudRenderer;
 import org.joml.Matrix4f;
 
 public class FrustumCuller {
-	public static final Matrix4f projectionMatrix = new Matrix4f();
-	public static final Matrix4f modelViewMatrix = new Matrix4f();
+	public static final Matrix4f ProjModelViewMatrix = new Matrix4f();
 
 	private static float nxX, nxY, nxZ, nxW;
 	private static float pxX, pxY, pxZ, pxW;
@@ -171,8 +170,7 @@ public class FrustumCuller {
 	}
 
 	/**
-	 * Simple JOML testAbb, based on sign of each component pick a corner of the AABB to check, is less precise
-	 * as it takes into account in the wrong way the fract camera position, but should work regardless.
+	 * Simple JOML testAbb, based on sign of each component pick a corner of the AABB to check.
 	 */
 	public static boolean withinFrustumBounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
 		return nxX * (nxX < 0.0F ? minX : maxX) + nxY * (nxY < 0.0F ? minY : maxY) + nxZ * (nxZ < 0.0F ? minZ : maxZ) > nxWG
@@ -182,9 +180,9 @@ public class FrustumCuller {
 	}
 
 	/**
-	 * Pre-process the sign of all frustum planes, and adds a complement
-	 * to every w component based on the size of the section, the advantage
-	 * is that the size of a section is always the same so it is a powerful optimization.
+	 * Pre-process the sign of all frustum planes, and adds a complement to every w component
+	 * based on the size of the section, the advantage is that the size of a section is
+	 * always the same making it a powerful optimization.
 	 */
 	public static boolean withinFrustumBounds(float blockX, float blockY, float blockZ) {
 		return  nxX * blockX + nxY * blockY + nxZ * blockZ > nxW &&

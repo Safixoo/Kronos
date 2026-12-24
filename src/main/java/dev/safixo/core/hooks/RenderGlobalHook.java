@@ -1,10 +1,12 @@
 package dev.safixo.core.hooks;
 
+import dev.safixo.KronosCoreMod;
 import dev.safixo.client.render.gfx.util.GpuFlags;
 import dev.safixo.client.render.pipelines.clouds.CloudRenderer;
 import dev.safixo.client.render.pipelines.terrain.WorldManager;
 import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
 import dev.safixo.client.util.MathExt;
+import dev.safixo.client.util.data.CameraData;
 import dev.safixo.client.util.data.PrimitivesFlags;
 import dev.safixo.core.HookUtils;
 import net.minecraft.block.Block;
@@ -14,9 +16,12 @@ import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.world.World;
+import org.joml.Vector3d;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 
-// TODO: Replace the current system now by a simpler one, now that the two pass has been patched.
+// Wires the new terrain renderer to the main calls
 @SuppressWarnings("unused")
 public class RenderGlobalHook {
 	public static WorldManager MANAGER;
@@ -39,7 +44,6 @@ public class RenderGlobalHook {
 			WorldManager.freeInstance();
 		}
 
-		MANAGER = WorldManager.getCurrentInstance();
 		GameSettings gameSettings = Minecraft.getMinecraft().gameSettings;
 
 		Block.leaves.setGraphicsLevel(gameSettings.fancyGraphics);
@@ -50,22 +54,6 @@ public class RenderGlobalHook {
 		renderGlobal.renderDistance = renderDistance;
 
 		SHOULD_RELOAD = true;
-
-//		if (Launch.classLoader != null) {
-//			try {
-//				HookUtils.getField(Launch.classLoader, "resourceCache", "resourceCache")
-//					.set(Launch.classLoader, new Object2ObjectOpenHashMap<>());
-//				HookUtils.getField(Launch.classLoader, "negativeResourceCache", "negativeResourceCache")
-//					.set(Launch.classLoader, new ObjectOpenHashSet<>());
-//				HookUtils.getField(Launch.classLoader, "cachedClasses", "cachedClasses")
-//					.set(Launch.classLoader, new Object2ObjectOpenHashMap<>());
-//				HookUtils.getField(Launch.classLoader, "packageManifests", "packageManifests")
-//					.set(Launch.classLoader, new Object2ObjectOpenHashMap<>());
-//				System.out.println("Clearing cache!");
-//			} catch (Exception e) {
-//				throw new RuntimeException(e);
-//			}
-//		}
 	}
 
 	private static void checkOptifineExistence() {
@@ -80,6 +68,10 @@ public class RenderGlobalHook {
 		Minecraft minecraft = Minecraft.getMinecraft();
 		EntityLivingBase player = minecraft.renderViewEntity;
 
+		if (renderGlobal.theWorld == null || minecraft.skipRenderWorld) {
+			return;
+		}
+
 		double cameraX = MathExt.lerp(player.lastTickPosX, player.posX, partialTick);
 		double cameraY = MathExt.lerp(player.lastTickPosY, player.posY, partialTick);
 		double cameraZ = MathExt.lerp(player.lastTickPosZ, player.posZ, partialTick);
@@ -88,11 +80,18 @@ public class RenderGlobalHook {
 
 		int realRenderDistance = MathExt.getCanonicalRenderDistance(minecraft.gameSettings);
 
-		if (PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (KronosCoreMod.IN_DEV) {
 			minecraft.thePlayer.capabilities.setFlySpeed(0.25f);
 		}
 
-		MANAGER.update(minecraft.theWorld, realRenderDistance, cameraX, cameraY, cameraZ, SHOULD_RELOAD, partialTick);
+		CameraData camera = new CameraData(
+			new Vector3d(player.lastTickPosX, player.lastTickPosY, player.lastTickPosZ),
+			new Vector3d(player.posX, player.posY, player.posZ),
+			partialTick,
+			realRenderDistance
+		);
+
+		WorldManager.getCurrentInstance().update(camera, minecraft.theWorld, SHOULD_RELOAD, partialTick);
 		SHOULD_RELOAD = false;
 	}
 
@@ -102,25 +101,33 @@ public class RenderGlobalHook {
 
 	public static int sortAndRender(RenderGlobal renderGlobal, EntityLivingBase player, int pass, double tick) {
 		Minecraft minecraft = Minecraft.getMinecraft();
-
 		RenderHelper.disableStandardItemLighting();
+
+		if (renderGlobal.theWorld == null || minecraft.skipRenderWorld) {
+			return 0;
+		}
+
+		GL13.glActiveTexture(GL13.GL_TEXTURE0);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST_MIPMAP_NEAREST);
 
 		GL11.glEnable(GL11.GL_CULL_FACE);
 		minecraft.entityRenderer.enableLightmap(tick);
 
+		WorldManager manager = WorldManager.getCurrentInstance();
+
 		if (pass == RegionConstants.SOLID_PASS) {
 			GL11.glDisable(GL11.GL_BLEND);
-			MANAGER.drawRenderPass(RegionConstants.SOLID_PASS);
-			renderGlobal.renderersBeingRendered = MANAGER.drawnSolidRenderers;
+			manager.drawRenderPass(RegionConstants.SOLID_PASS);
+			renderGlobal.renderersBeingRendered = manager.drawnSolidRenderers;
 		} else {
 			GL11.glColorMask(true, true, true, true);
 			GL11.glEnable(GL11.GL_BLEND);
 			GL11.glBlendFunc(770, 771);
 			GL11.glDisable(GL11.GL_ALPHA_TEST);
-			MANAGER.drawRenderPass(RegionConstants.TRANSLUCENT_PASS);
+			manager.drawRenderPass(RegionConstants.TRANSLUCENT_PASS);
 			GL11.glEnable(GL11.GL_ALPHA_TEST);
 		}
-		MANAGER.drawnSolidRenderers = 0;
+		manager.drawnSolidRenderers = 0;
 
 		minecraft.entityRenderer.disableLightmap(tick);
 		GL11.glDisable(GL11.GL_CULL_FACE);
@@ -128,11 +135,14 @@ public class RenderGlobalHook {
 		return 0;
 	}
 
-	public static void renderAllRenderLists(RenderGlobal renderGlobal, int pass, double tick) {
+	public static void renderAllRenderLists(RenderGlobal renderGlobal, int pass, double tick) {}
 
-	}
+	// OptiFine method.
+	public static int renderAllSortedRenderers(RenderGlobal renderGlobal, int pass, double tick) {
+		if (pass == RegionConstants.TRANSLUCENT_PASS) {
+			sortAndRender(renderGlobal, renderGlobal.mc.thePlayer, pass, tick);
+		}
 
-	public static void renderAllSortedRenderers(RenderGlobal renderGlobal, int pass, double tick) {
-
+		return 0;
 	}
 }

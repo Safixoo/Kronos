@@ -1,10 +1,8 @@
 package dev.safixo.core;
 
 import cpw.mods.fml.common.asm.transformers.deobf.FMLDeobfuscatingRemapper;
-import dev.safixo.core.hooks.LongHashMapHook;
+import dev.safixo.KronosCoreMod;
 import net.minecraft.launchwrapper.Launch;
-import net.minecraft.launchwrapper.LaunchClassLoader;
-import org.lwjgl.LWJGLUtil;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
@@ -14,7 +12,6 @@ import net.minecraft.launchwrapper.IClassTransformer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.*;
 
-import java.awt.*;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,8 +20,6 @@ import java.util.List;
 import static org.objectweb.asm.Opcodes.*;
 
 public class KronosTransformer implements IClassTransformer {
-	static final boolean DEBUG_MEM_OPT = false;
-
 	static final String ASYNC_BLOCK_HOOK = "dev/safixo/core/hooks/AsyncBlockHook";
 	static final String RENDER_GLOBAL_HOOK = "dev/safixo/core/hooks/RenderGlobalHook";
 	static final String RENDER_BLOCKS_HOOK = "dev/safixo/core/hooks/RenderBlocksHook";
@@ -49,7 +44,6 @@ public class KronosTransformer implements IClassTransformer {
 	static final String CLIPPING_HELPER = "net.minecraft.client.renderer.culling.ClippingHelper";
 	static final String FONT_RENDERER = "net.minecraft.client.gui.FontRenderer";
 	static final String MINECRAFT = "net.minecraft.client.Minecraft";
-	static final String LONG_HASH_MAP = DEBUG_MEM_OPT ? "net.minecraft.util.LongHashMap" : "disabled!";
 	static final String WORLD_CLIENT = "net.minecraft.client.multiplayer.WorldClient";
 	static final String MODEL_RENDERER = "net.minecraft.client.model.ModelRenderer";
 	static final String TEXTURE_MAP = "net.minecraft.client.renderer.texture.TextureMap";
@@ -59,127 +53,100 @@ public class KronosTransformer implements IClassTransformer {
 	public static HashSet<String> UNKNOWN_FUNCTIONS;
 	public static HashMap<Integer, String> CAP_TO_NAME;
 
-	public static boolean IN_DEV;
-	static boolean CHECKED_FOR_DEV;
-
-	static void checkDevEnvironment() {
-		if (CHECKED_FOR_DEV) {
-			return;
-		}
-
-		CHECKED_FOR_DEV = true;
-		Object deObf = Launch.blackboard.get("fml.deobfuscatedEnvironment");
-
-		IN_DEV = deObf != null && (Boolean) deObf;
-	}
-
 	private byte[] classBytes;
 
 	@Override
 	public byte[] transform(String name, String transformedName, byte[] basicClass) {
 		this.classBytes = basicClass;
 
-		checkDevEnvironment();
-
 		// Overwrites classes methods completely with a function call with the same
 		// args and with the instance of the original class.
 		switch (transformedName) {
 			case TEXTURE_MAP:
-				this.replaceClassMethod(TEXTURE_MAP_HOOK, "loadTextureAtlas", "(Lbjp;)V");
-				this.replaceClassMethod(TEXTURE_MAP_HOOK, "updateAnimations", "()V");
+				this.replaceClassMethod(TEXTURE_MAP_HOOK, "loadTextureAtlas", "func_110571_b");
+				this.replaceClassMethod(TEXTURE_MAP_HOOK, "updateAnimations", "func_94248_c");
 				break;
 			case RENDER:
-				this.replaceClassMethod(MINECRAFT_HOOK, "bindTexture", "(D)V");
+				this.replaceClassMethod(MINECRAFT_HOOK, "bindTexture", "func_110776_a");
 				break;
 			case PROFILER:
 				this.setFieldInProfiling();
 				break;
 			case ENTITY_RENDERER:
-				this.avoidDoublePassBullshit();
-				this.replaceClassMethod(MINECRAFT_HOOK, "disableLightmap", "(D)V");
-				this.replaceClassMethod(MINECRAFT_HOOK, "enableLightmap", "(D)V");
+				this.disableDoublePass();
+
+				this.replaceClassMethod(MINECRAFT_HOOK, "disableLightmap", "func_78483_a");
+				this.replaceClassMethod(MINECRAFT_HOOK, "enableLightmap", "func_78463_b");
 				break;
 			case BLOCK_SNOW:
-				this.replaceClassMethod(MINECRAFT_HOOK, "shouldSideBeRendered", "(Lacf;IIII)Z");
+				this.replaceClassMethod(MINECRAFT_HOOK, "shouldSideBeRendered", "func_71877_c");
 				break;
 			case MODEL_RENDERER:
-				this.replaceClassMethod(ADV_MODEL_RENDERER, "render", "(F)V");
-				this.replaceClassMethod(ADV_MODEL_RENDERER, "renderWithRotation", "(F)V");
-				this.replaceClassMethod(ADV_MODEL_RENDERER, "postRender", "(F)V");
+				this.replaceClassMethod(ADV_MODEL_RENDERER, "render", "func_78785_a");
+				this.replaceClassMethod(ADV_MODEL_RENDERER, "renderWithRotation", "func_78791_b");
+				this.replaceClassMethod(ADV_MODEL_RENDERER, "postRender", "func_78794_c");
 				break;
 			case WORLD_CLIENT:
-				this.replaceClassMethod(MINECRAFT_HOOK, "createChunkProvider", "()Lado");
+				this.replaceClassMethod(MINECRAFT_HOOK, "createChunkProvider", "func_72970_h");
 				break;
-			case LONG_HASH_MAP:
-				return LongHashMapHook.rewriteHashMapClass();
 			case WORLD:
-				this.replaceClassMethod(MINECRAFT_HOOK, "getLightBrightnessForSkyBlocks", "(IIII)I");
+				this.replaceClassMethod(MINECRAFT_HOOK, "getLightBrightnessForSkyBlocks", "func_72802_i");
 				break;
 			case RENDER_BLOCKS:
-				this.replaceClassMethod(RENDER_BLOCKS_HOOK, "renderStandardBlock", "(F)V");
+				this.replaceClassMethod(RENDER_BLOCKS_HOOK, "renderStandardBlock", "func_78570_q");
 				break;
 			case RENDER_GLOBAL:
-				this.replaceClassMethod(SKY_RENDERER, "renderSky", "(F)V");
-
 				// Redirect terrain rendering calls.
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "loadRenderers", "()V");
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "clipRenderersByFrustum", "(Lbft;F)V");
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "sortAndRender", "(Lof;ID)I");
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "updateRenderers", "(Lof;Z)Z");
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "renderAllRenderLists", "(Lof;ID)V");
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "loadRenderers", "func_72712_a");
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "clipRenderersByFrustum", "func_72729_a");
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "sortAndRender", "func_72719_a");
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "updateRenderers", "func_72716_a");
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "renderAllRenderLists", "func_72733_a");
 
-				// OptiFine seems to replace renderAllRenderLists by this method.
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "renderAllSortedRenderers", "()V");
+				// OptiFine seems to have renamed renderAllRenderLists to this method.
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "renderAllSortedRenderers", "renderAllSortedRenderers");
 
 				// Redirect most renderer updates.
-				this.replaceClassMethod(REBUILD_LISTENER, "markBlockForUpdate", "(III)V");
-				this.replaceClassMethod(REBUILD_LISTENER, "markBlockForRenderUpdate","(III)V");
-				this.replaceClassMethod(REBUILD_LISTENER, "markBlockRangeForRenderUpdate","(IIIIII)V");
-				this.replaceClassMethod(REBUILD_LISTENER, "markBlocksForUpdate", "(IIIIII)V");
+				this.replaceClassMethod(REBUILD_LISTENER, "markBlockForUpdate", "func_72710_a");
+				this.replaceClassMethod(REBUILD_LISTENER, "markBlockForRenderUpdate","func_72710_a");
+				this.replaceClassMethod(REBUILD_LISTENER, "markBlockRangeForRenderUpdate","func_72707_a");
+				this.replaceClassMethod(REBUILD_LISTENER, "markBlocksForUpdate", "func_72725_b");
 
 				// Improved clouds.
-				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "renderCloudsFancy", "(F)V");
+				this.replaceClassMethod(RENDER_GLOBAL_HOOK, "renderCloudsFancy", "func_72736_c");
 				break;
 			case ITEM_RENDERER:
 				// Batches all Tessellator calls to item renderer.
-				this.replaceClassMethod(MINECRAFT_HOOK, "renderItemIn2D", "(Ljava/lang/String;III)I");
+				this.replaceClassMethod(MINECRAFT_HOOK, "renderItemIn2D", "func_78439_a");
 				break;
 			case FONT_RENDERER:
 				// Debug info.
-				this.replaceClassMethod(DEBUG_SCREEN_HOOK, "drawStringWithShadow", "(Ljava/lang/String;III)I");
+				this.replaceClassMethod(DEBUG_SCREEN_HOOK, "drawStringWithShadow", "func_78261_a");
 
 				// Redirect improved font-renderer draw loop.
-				this.replaceClassMethod(FONT_RENDERER_HOOK, "renderString", "(Ljava/lang/String;IIIZ)I");
+				this.replaceClassMethod(FONT_RENDERER_HOOK, "renderString", "func_78258_a");
 				break;
 			case CLIPPING_HELPER_IMPL:
 				// Redirect frustum setup to a more optimized and used one.
-				this.replaceClassMethod(FRUSTUM_HOOK, "init", "()V");
+				this.replaceClassMethod(FRUSTUM_HOOK, "init", "func_78560_b");
 				break;
 			case CLIPPING_HELPER:
 				// Uses the optimized implementation of frustum.
-				this.replaceClassMethod(FRUSTUM_HOOK, "isBoxInFrustum", "(DDDDDD)Z");
+				this.replaceClassMethod(FRUSTUM_HOOK, "isBoxInFrustum", "func_78553_b");
 				break;
 			case MINECRAFT:
+				// Unnecessary Thread#yield in main thread.
+				this.disableThreadYield();
+
 				// In many drivers in make stalls the GPU too soon in the tick loop.
-				this.replaceClassMethod(MINECRAFT_HOOK, "checkGLError", "(Ljava/lang/String;)V");
-				this.replaceClassMethod(MINECRAFT_HOOK, "isAmbientOcclusionEnabled", "()Z");
+				this.replaceClassMethod(MINECRAFT_HOOK, "checkGLError", "func_71361_d");
+				this.replaceClassMethod(MINECRAFT_HOOK, "isAmbientOcclusionEnabled", "func_71379_u");
 				break;
 		}
 
 		fillStateMachineFunctions();
 
-		if (DEBUG_MEM_OPT) {
-			if (!transformedName.contains("joptsimple") && !transformedName.startsWith("dev.safixo")) {
-				this.changeHashMap();
-				this.changeHashSet();
-
-				if (transformedName.equals("cpw.mods.fml.common.discovery.ModCandidate")) {
-					this.changeListSet();
-				}
-			}
-		}
-
-		if (!transformedName.equals("net.minecraft.client.renderer.Tessellator")) {
+		if (!transformedName.equals("dev.safixo.client.render.ImprovedTessellator") && !transformedName.equals("net.minecraft.client.renderer.Tessellator")) {
 			this.replaceTessellatorsInstances();
 		}
 
@@ -188,126 +155,6 @@ public class KronosTransformer implements IClassTransformer {
 		}
 
 		return this.classBytes;
-	}
-
-	void changeHashMap() {
-		ClassReader reader = new ClassReader(this.classBytes);
-		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-
-		ClassNode classNode = new ClassNode();
-		reader.accept(classNode, 0);
-
-		for (MethodNode method : (List<MethodNode>) classNode.methods) {
-			InsnList inns = method.instructions;
-			AbstractInsnNode insn = inns.getFirst();
-
-			String hashMapWrapped = "dev/safixo/client/util/collection/HashMapWrapped";
-
-			while (insn != null) {
-				if (insn.getOpcode() == INVOKESPECIAL) {
-					MethodInsnNode m = (MethodInsnNode) insn;
-					if (m.owner.equals("java/util/HashMap")) {
-						m.owner = hashMapWrapped;
-					}
-				}
-				if (insn.getOpcode() == NEW) {
-					TypeInsnNode t = (TypeInsnNode) insn;
-					if (t.desc.equals("java/util/HashMap")) {
-						t.desc = hashMapWrapped;
-					}
-				}
-				if (insn.getOpcode() == INVOKESTATIC) {
-					MethodInsnNode m = (MethodInsnNode) insn;
-					if (m.owner.equals("com/google/common/collect/Maps") && m.name.contains("newHashMap")) {
-						m.owner = hashMapWrapped;
-					}
-				}
-
-				insn = insn.getNext();
-			}
-		}
-
-		classNode.accept(writer);
-		this.classBytes = writer.toByteArray();
-	}
-
-	void changeHashSet() {
-		ClassReader reader = new ClassReader(this.classBytes);
-		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-
-		ClassNode classNode = new ClassNode();
-		reader.accept(classNode, 0);
-
-		for (int i = 0; i < classNode.methods.size(); i++) {
-			MethodNode method = (MethodNode) classNode.methods.get(i);
-
-			InsnList inns = method.instructions;
-			AbstractInsnNode insn = inns.getFirst();
-
-			String hashMapWrapped = "dev/safixo/client/util/collection/HashSetWrapped";
-
-			while (insn != null) {
-				if (insn.getOpcode() == INVOKESPECIAL) {
-					MethodInsnNode m = (MethodInsnNode) insn;
-					if (m.owner.equals("java/util/HashSet")) {
-						m.owner = hashMapWrapped;
-					}
-				} else if (insn.getOpcode() == NEW) {
-					TypeInsnNode t = (TypeInsnNode) insn;
-					if (t.desc.equals("java/util/HashSet")) {
-						t.desc = hashMapWrapped;
-					}
-				} else if (insn.getOpcode() == INVOKESTATIC) {
-					MethodInsnNode m = (MethodInsnNode) insn;
-					if (m.owner.equals("com/google/common/collect/Sets") && m.name.contains("newHashSet")) {
-						m.owner = hashMapWrapped;
-					}
-				}
-
-				insn = insn.getNext();
-			}
-		}
-
-		classNode.accept(writer);
-		this.classBytes = writer.toByteArray();
-	}
-
-	void changeListSet() {
-		ClassReader reader = new ClassReader(this.classBytes);
-		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-
-		ClassNode classNode = new ClassNode();
-		reader.accept(classNode, 0);
-
-		for (int i = 0; i < classNode.methods.size(); i++) {
-			MethodNode method = (MethodNode) classNode.methods.get(i);
-
-			InsnList inns = method.instructions;
-			AbstractInsnNode insn = inns.getFirst();
-
-			String hashMapWrapped = "dev/safixo/client/util/collection/ListSetWrapped";
-
-			while (insn != null) {
-				if (insn.getNext() != null && insn.getNext().getOpcode() == PUTFIELD) {
-					FieldInsnNode fInsnNode = (FieldInsnNode) insn.getNext();
-
-					if (fInsnNode.name.equals("packages")) {
-						if (insn.getOpcode() == INVOKESTATIC) {
-							MethodInsnNode m = (MethodInsnNode) insn;
-							if (m.owner.equals("com/google/common/collect/Lists") && m.name.contains("newArrayList")) {
-								m.owner = hashMapWrapped;
-								break;
-							}
-						}
-					}
-				}
-
-				insn = insn.getNext();
-			}
-		}
-
-		classNode.accept(writer);
-		this.classBytes = writer.toByteArray();
 	}
 
 	void setFieldInProfiling() {
@@ -346,11 +193,12 @@ public class KronosTransformer implements IClassTransformer {
 			AbstractInsnNode insn = inns.getFirst();
 
 			while (insn != null) {
+				AbstractInsnNode next = insn.getNext();
 				int opcode = insn.getOpcode();
 
 				if (opcode == GETSTATIC) {
 					FieldInsnNode fieldInsn = (FieldInsnNode) insn;
-					String owner = IN_DEV ? "net/minecraft/client/renderer/Tessellator" : "bfq";
+					String owner = "net/minecraft/client/renderer/Tessellator";
 					String desc = "L" + owner + ";";
 
 					if (fieldInsn.owner.equals(owner) && fieldInsn.desc.equals(desc)) {
@@ -359,7 +207,7 @@ public class KronosTransformer implements IClassTransformer {
 							"()Ldev/safixo/client/render/ImprovedTessellator;"));
 					}
 				}
-				insn = insn.getNext();
+				insn = next;
 			}
 		}
 
@@ -386,7 +234,7 @@ public class KronosTransformer implements IClassTransformer {
 		}
 	}
 
-/*
+/* Functions left TODO:
 [X] glLogicOp
 [X] glLineWidth
 [X] glPolygonOffset
@@ -400,7 +248,7 @@ public class KronosTransformer implements IClassTransformer {
 [X] glSamplerParameteri
  */
 
-	static void fillStateMachineFunctions() {
+	private static void fillStateMachineFunctions() {
 		if (FUNCTION_NAMES == null) {
 			FUNCTION_NAMES = new HashMap<>(64);
 			CAP_TO_NAME = new HashMap<>(64);
@@ -451,6 +299,7 @@ public class KronosTransformer implements IClassTransformer {
 		addFunction("GlTextureTracker", "glCopyTexSubImage2D");
 		addFunction("GlTextureTracker", "glBindFramebuffer");
 
+		addFunction("GlTextureTracker", "glTexParameter");
 		addFunction("GlTextureTracker", "glTexParameteri");
 		addFunction("GlTextureTracker", "glTexParameterf");
 		addFunction("GlTextureTracker", "glMultiTexCoord2fARB");
@@ -481,6 +330,7 @@ public class KronosTransformer implements IClassTransformer {
 		addFunction("GlDrawTracker", "glDrawElementsBaseVertex");
 		addFunction("GlDrawTracker", "glMultiDrawArrays");
 		addFunction("GlDrawTracker", "glMultiDrawElementsIndirect");
+		addFunction("GlDrawTracker", "glDrawArraysInstancedBaseInstance");
 		addFunction("GlDrawTracker", "glMultiDrawArraysIndirect");
 
 		addFunction("GlImmediateTracker", "glVertex3f");
@@ -549,14 +399,14 @@ public class KronosTransformer implements IClassTransformer {
 		addFunction("GlShaderTracker", "glLinkProgram");
 	}
 
-	void avoidDoublePassBullshit() {
+	private void disableDoublePass() {
 		ClassReader reader = new ClassReader(this.classBytes);
 		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
 
 		ClassNode classNode = new ClassNode();
 		reader.accept(classNode, 0);
 
-		String renderWorld = IN_DEV ? "renderWorld" : "a";
+		String renderWorld = KronosCoreMod.IN_DEV ? "renderWorld" : "func_78471_a";
 
 		for (MethodNode node : (List<MethodNode>) classNode.methods) {
 			if (!node.name.equals(renderWorld) ) {
@@ -585,7 +435,7 @@ public class KronosTransformer implements IClassTransformer {
 		this.classBytes = writer.toByteArray();
 	}
 
-	void redirectGlCalls() {
+	private void redirectGlCalls() {
 		ClassReader reader = new ClassReader(this.classBytes);
 		ClassNode classNode = new ClassNode();
 		reader.accept(classNode, 0);
@@ -623,11 +473,50 @@ public class KronosTransformer implements IClassTransformer {
 		}
 	}
 
-	static String stripMethodName(String methodName) {
-		return methodName.substring(0, methodName.indexOf("("));
+	private void disableThreadYield() {
+		ClassReader reader = new ClassReader(this.classBytes);
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+
+		ClassNode classNode = new ClassNode();
+		reader.accept(classNode, 0);
+
+		for (int i = 0; i < classNode.methods.size(); i++) {
+			MethodNode method = (MethodNode) classNode.methods.get(i);
+
+			String mappedName = KronosCoreMod.IN_DEV ? method.name : FMLDeobfuscatingRemapper.INSTANCE.mapMethodName(
+				classNode.name,
+				method.name,
+				method.desc
+			);
+
+			String methodToFound = KronosCoreMod.IN_DEV ? "runGameLoop" : "srgName";
+
+			if (!methodToFound.equals(mappedName)) {
+				continue;
+			}
+
+			InsnList inns = method.instructions;
+			AbstractInsnNode insn = inns.getFirst();
+
+			while (insn != null) {
+				AbstractInsnNode next = insn.getNext();
+
+				if (insn.getOpcode() == INVOKESTATIC) {
+					if (((MethodInsnNode)insn).name.equals("yield")){
+						inns.remove(insn);
+						break;
+					}
+				}
+
+				insn = next;
+			}
+		}
+
+		classNode.accept(writer);
+		this.classBytes = writer.toByteArray();
 	}
 
-	void replaceClassMethod(String hookPath, String methodName, String descriptor) {
+	private void replaceClassMethod(String hookPath, String deObfName, String srgName) {
 		ClassReader reader = new ClassReader(this.classBytes);
 		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 
@@ -639,13 +528,15 @@ public class KronosTransformer implements IClassTransformer {
 		for (int i = 0; i < classNode.methods.size(); i++) {
 			MethodNode method = (MethodNode) classNode.methods.get(i);
 
-			String mappedName = FMLDeobfuscatingRemapper.INSTANCE.mapMethodName(
+			String mappedName = KronosCoreMod.IN_DEV ? method.name : FMLDeobfuscatingRemapper.INSTANCE.mapMethodName(
 				classNode.name,
 				method.name,
 				method.desc
 			);
 
-			if (!methodName.equals(mappedName)) {
+			String methodToFound = KronosCoreMod.IN_DEV ? deObfName : srgName;
+
+			if (!methodToFound.equals(mappedName)) {
 				continue;
 			}
 
@@ -661,7 +552,6 @@ public class KronosTransformer implements IClassTransformer {
 			StringBuilder newDesc = new StringBuilder();
 
 			int argumentOffset;
-
 			boolean isStatic = (method.access & ACC_STATIC) != 0;
 
 			if (!isStatic) {
@@ -682,7 +572,7 @@ public class KronosTransformer implements IClassTransformer {
 
 			inject.add(new MethodInsnNode(INVOKESTATIC,
 				hookPath,
-				methodName,
+				deObfName,
 				newDesc.toString()
 			));
 
@@ -701,7 +591,7 @@ public class KronosTransformer implements IClassTransformer {
 			classNode.accept(writer);
 		} catch (Exception e) {
 			System.err.println("[ERROR] Failed to rewrite method:");
-			System.err.println("[ERROR] Method name: " + methodName);
+			System.err.println("[ERROR] Method name: " + srgName);
 			System.err.println("[ERROR] Class path: " + classNode.name);
 			throw e;
 		}
@@ -709,7 +599,7 @@ public class KronosTransformer implements IClassTransformer {
 	}
 
 	static int processType(StringBuilder newDesc, Type type, InsnList inject, int offset) {
-		newDesc.append(type.getDescriptor());
+		newDesc.append(FMLDeobfuscatingRemapper.INSTANCE.unmap(type.getDescriptor()));
 
 		switch (type.getSort()) {
 			case Type.FLOAT:

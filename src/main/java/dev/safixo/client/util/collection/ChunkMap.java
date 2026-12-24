@@ -119,6 +119,8 @@ public class ChunkMap {
 	}
 
 	public void put(int x, int z, Chunk chunk) {
+		this.lastChunk = null;
+
 		int size = this.size;
 		int newCount = this.count + 1;
 

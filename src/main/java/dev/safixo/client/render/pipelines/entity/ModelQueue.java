@@ -34,18 +34,16 @@ import static dev.safixo.client.util.memory.UnsafeUtil.*;
 // changes done and DataWatcher calls before and after ModelRenderer#render, so this doesn't solve everything.
 public class ModelQueue {
 	public static final ModelQueue INSTANCE = new ModelQueue(32);
-	public GlShaderStorageBuffer matrixDataBuffer;
 
-	public Matrix4f viewMatrix = new Matrix4f();
+	private GlShaderStorageBuffer matrixDataBuffer;
+	private final Matrix4f viewMatrix = new Matrix4f();
 
 	private long matricesPtr;
 	private long drawData;
-	private ResourceLocation[] textureResources;
 	private int[] textures;
 	private byte[] light;
 
-	private int size;
-	private int position;
+	private int size, position;
 
 	private ModelProgram modelProgram;
 	public Reference2IntOpenHashMap<ResourceLocation> textureMap = new Reference2IntOpenHashMap<>();
@@ -54,11 +52,18 @@ public class ModelQueue {
 		this.matricesPtr = NativeBuffer.nmemAlloc(64L * size);
 		this.drawData = NativeBuffer.nmemAlloc(4L * size);
 		this.textures = new int[size];
-		this.textureResources = new ResourceLocation[size];
 		this.light = new byte[size];
 
 		this.textureMap.defaultReturnValue(-1);
 		this.size = size;
+	}
+
+	public void setViewMatrix(Matrix4f matrix) {
+		this.viewMatrix.set(matrix);
+	}
+
+	public Matrix4f getViewMatrix() {
+		return this.viewMatrix;
 	}
 
 	private void resize() {
@@ -76,13 +81,11 @@ public class ModelQueue {
 			memPutInt(newDrawData + i * 4L, memGetInt(this.drawData + i * 4L));
 			newTextures[i] = this.textures[i];
 			newLight[i] = this.light[i];
-			newTextureResource[i] = this.textureResources[i];
 		}
 
 		NativeBuffer.nmemFree(this.matricesPtr);
 		NativeBuffer.nmemFree(this.drawData);
 
-		this.textureResources = newTextureResource;
 		this.matricesPtr = newMatrices;
 		this.textures = newTextures;
 		this.light = newLight;
@@ -96,18 +99,12 @@ public class ModelQueue {
 		}
 
 		int pos = this.position++;
-		int texture = this.textureMap.getInt(MinecraftHook.ENTITY_TEX);
 		int light = TerrainFormat.compressLightmap((int) GlTextureTracker.MU & 0xFFFF | (int) GlTextureTracker.MV << 16);
 
 		Matrix4Stack.copyMat(GlMatrixTracker.CURRENT_STACK.top(), this.matricesPtr + pos * 64L);
 		memPutInt(this.drawData + pos * 4L, drawData);
 
-		if (texture == -1) {
-			texture = GlTextureTracker.TEXTURE_PER_UNIT[0];
-			this.textureMap.put(MinecraftHook.ENTITY_TEX, texture);
-		}
-
-		this.textures[pos] = texture;
+		this.textures[pos] = GlTextureTracker.TEXTURE_PER_UNIT[0];
 		this.light[pos] = (byte) light;
 	}
 
@@ -148,7 +145,7 @@ public class ModelQueue {
 		GL11.glColor4f(1, 1, 1, 1);
 		GL11.glDisable(GL11.GL_CULL_FACE);
 		GL11.glDisable(GL11.GL_BLEND);
-		GL11.glEnable(GL11.GL_ALPHA_TEST);
+		GL11.glDisable(GL11.GL_ALPHA_TEST);
 
 		if (this.lastVertexArray != AdvancedModelRenderer.VERTEX_ARRAY_GL20) {
 			this.lastVertexArray = AdvancedModelRenderer.VERTEX_ARRAY_GL20;
@@ -179,7 +176,7 @@ public class ModelQueue {
 
 		GL30.glBindVertexArray(0);
 		GL20.glUseProgram(0);
-		GL11.glColor4f(1, 1, 1, 1);
+		GL11.glColor3f(1, 1, 1);
 		GL11.glEnable(GL11.GL_BLEND);
 
 		this.position = 0;

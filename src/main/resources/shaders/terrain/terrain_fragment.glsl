@@ -21,7 +21,7 @@ void main() {
     // Optimized GL_LINEAR formula.
     float factor = clamp(u_FogMul * v_Distance + u_FogAdd, 0.0, 1.0);
     #else
-    // GL_EXP
+    // GL_EXP formula.
     float factor = clamp(exp(-u_FogDensity * v_Distance), 0.0, 1.0);
     #endif
 

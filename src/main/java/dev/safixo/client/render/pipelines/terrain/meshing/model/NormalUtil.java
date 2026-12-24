@@ -88,7 +88,7 @@ public class NormalUtil {
 	}
 
 	private static boolean equalZero(float a) {
-		return Math.abs(a) < 0.005F;
+		return Math.abs(a) < 0.01F;
 	}
 
 	public static int packedNormal(float normalX, float normalY, float normalZ) {

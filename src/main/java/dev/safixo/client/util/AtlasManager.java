@@ -55,20 +55,6 @@ public class AtlasManager {
 		}
 	}
 
-	private static void updateSpriteAnimationCorrect(TextureAtlasSprite sprite) {
-		sprite.tickCounter++;
-		if (sprite.tickCounter >= sprite.animationMetadata.getFrameTimeSingle(sprite.frameCounter)) {
-			int i = sprite.animationMetadata.getFrameIndex(sprite.frameCounter);
-			int j = sprite.animationMetadata.getFrameCount() == 0 ? sprite.framesTextureData.size() : sprite.animationMetadata.getFrameCount();
-			sprite.frameCounter = (sprite.frameCounter + 1) % j;
-			sprite.tickCounter = 0;
-			int k = sprite.animationMetadata.getFrameIndex(sprite.frameCounter);
-			if (i != k && k >= 0 && k < sprite.framesTextureData.size()) {
-				reuploadAnimatedSprite(sprite, k);
-			}
-		}
-	}
-
 	private static void reuploadAnimatedSprite(TextureAtlasSprite sprite, int frameIndex) {
 		int[] spriteData = (int[]) sprite.framesTextureData.get(frameIndex);
 		int[][] mippedData = new int[MAX_MIP + 1][];
@@ -81,7 +67,7 @@ public class AtlasManager {
 		fillAllMipmaps(sprite, spriteData, mippedData, 0, 0, sprite.getIconWidth());
 
 		for (int mip = 0; mip <= MAX_MIP; mip++) {
-			reuploadImage(mippedData[mip], sprite.width >> mip, sprite.height >> mip, sprite.originX >> mip, sprite.originY >> mip, mip);
+			reUploadImage(mippedData[mip], sprite.width >> mip, sprite.height >> mip, sprite.originX >> mip, sprite.originY >> mip, mip);
 		}
 	}
 
@@ -200,7 +186,7 @@ public class AtlasManager {
 		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, mip, GL12.GL_BGRA, width, height, 0, GL12.GL_BGRA, GL11.GL_UNSIGNED_BYTE, TextureUtil.dataBuffer);
 	}
 
-	private static void reuploadImage(int[] tex, int width, int height, int x, int y, int mip) {
+	private static void reUploadImage(int[] tex, int width, int height, int x, int y, int mip) {
 		((Buffer) TextureUtil.dataBuffer).clear();
 		TextureUtil.dataBuffer.put(tex);
 		((Buffer) TextureUtil.dataBuffer).limit(width * height);
@@ -233,6 +219,6 @@ public class AtlasManager {
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, maxMipmap);
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST_MIPMAP_NEAREST);
 	}
 }

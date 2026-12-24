@@ -13,7 +13,7 @@ public class BiomeCache {
 	// would make the averaging factor to not work, and too big values would make the color
 	// channels to overflow. Obviously the solution is to refactor BiomeBoxBlur everytime
 	// the radius changes.
-	public static final int BIOME_RADIUS = 7;
+	public static final int BIOME_RADIUS = 6;
 	private static final int BIOME_CHUNK_WIDTH = 16 + (BIOME_RADIUS * 2);
 
 	private final byte[] biomes = new byte[BIOME_CHUNK_WIDTH * BIOME_CHUNK_WIDTH];
@@ -142,8 +142,9 @@ public class BiomeCache {
 	private void populateBiomeColors(int colorType) {
 		long[] colorPerBiome = this.tmp;
 
-		for (byte biomeNum : this.uniqueBiomes) {
-			BiomeGenBase biome = BiomeGenBase.biomeList[biomeNum & 0xFF];
+		for (int i = 0; i < this.uniqueBiomes.size(); i++) {
+			byte biomeId = this.uniqueBiomes.getByte(i);
+			BiomeGenBase biome = BiomeGenBase.biomeList[biomeId & 0xFF];
 			int color = 0xFF_FF_FF;
 
 			switch (colorType) {
@@ -158,7 +159,7 @@ public class BiomeCache {
 					break;
 			}
 
-			colorPerBiome[biomeNum & 0xFF] = BiomeBoxBlur.repackColor(color);
+			colorPerBiome[biomeId & 0xFF] = BiomeBoxBlur.repackColor(color);
 		}
 
 		long[] src = this.src;

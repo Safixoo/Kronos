@@ -1,11 +1,16 @@
 package dev.safixo.core;
 
+import dev.safixo.KronosCoreMod;
 import dev.safixo.client.util.data.PrimitivesFlags;
 import java.lang.reflect.Field;
 
 public class HookUtils {
+	public static void init() {
+
+	}
+
 	public static Object getFieldObj(Object instance, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (!KronosCoreMod.IN_DEV) {
 			fieldName = fieldNotch;
 		}
 
@@ -22,7 +27,7 @@ public class HookUtils {
 	}
 
 	public static void setField(Object instance, String fieldName, String fieldNotch, Object value) {
-		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (!KronosCoreMod.IN_DEV) {
 			fieldName = fieldNotch;
 		}
 
@@ -52,7 +57,7 @@ public class HookUtils {
 	}
 
 	public static Object getFieldStatic(Class<?> clazz, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (!KronosCoreMod.IN_DEV) {
 			fieldName = fieldNotch;
 		}
 
@@ -81,7 +86,7 @@ public class HookUtils {
 	}
 
 	public static Field getField(Class<?> clazz, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (!KronosCoreMod.IN_DEV) {
 			fieldName = fieldNotch;
 		}
 
@@ -99,7 +104,7 @@ public class HookUtils {
 	}
 
 	public static Field getField(Object instance, String fieldName, String fieldNotch) {
-		if (!PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (!KronosCoreMod.IN_DEV) {
 			fieldName = fieldNotch;
 		}
 

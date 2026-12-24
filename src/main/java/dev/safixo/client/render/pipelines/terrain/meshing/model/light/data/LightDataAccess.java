@@ -81,8 +81,10 @@ public abstract class LightDataAccess {
 		}
 
         float ao;
+
         if (PrimitivesFlags.hasDefaultAmbient(this.block.blockID)) {
-            ao = op ? 0.2F : 1.0F;
+			float factor = PrimitivesFlags.isLightSolid(this.block.blockID) ? 0.2F : 0.5F;
+            ao = PrimitivesFlags.isNormalBlock(blockId) ? factor : 1.0F;
         } else {
 			ao = this.block.getAmbientOcclusionLightValue(level, x, y, z);
 		}

@@ -1,6 +1,7 @@
 package dev.safixo.core;
 
 import cpw.mods.fml.common.asm.transformers.deobf.FMLDeobfuscatingRemapper;
+import dev.safixo.KronosCoreMod;
 import net.minecraft.launchwrapper.IClassTransformer;
 import net.minecraft.launchwrapper.Launch;
 import org.objectweb.asm.ClassReader;
@@ -24,32 +25,51 @@ public class BlockTransformer implements IClassTransformer {
 	public static String MAXY_SRG = "field_72022_cl";
 	public static String MAXZ_SRG = "field_72019_cm";
 
-	public static String MINX = "cM";
-	public static String MINY = "cN";
-	public static String MINZ = "cO";
-
-	public static String MAXX = "cP";
-	public static String MAXY = "cQ";
-	public static String MAXZ = "cR";
-
 	public static HashMap<String, String> FIELDS;
-	public static HashMap<String, String> SOURCE_TO_RUNTIME;
+
+	private byte[] currentBytes;
+
+	public static void setupFields() {
+		if (FIELDS != null) {
+			return;
+		}
+
+		FIELDS = new HashMap<>();
+
+		if (!KronosCoreMod.IN_DEV) {
+			FIELDS.put(MINX_SRG, "minX");
+			FIELDS.put(MINY_SRG, "minY");
+			FIELDS.put(MINZ_SRG, "minZ");
+
+			FIELDS.put(MAXX_SRG, "maxX");
+			FIELDS.put(MAXY_SRG, "maxY");
+			FIELDS.put(MAXZ_SRG, "maxZ");
+		} else {
+			FIELDS.put("minX", "minX");
+			FIELDS.put("minY", "minY");
+			FIELDS.put("minZ", "minZ");
+			FIELDS.put("maxX", "maxX");
+			FIELDS.put("maxY", "maxY");
+			FIELDS.put("maxZ", "maxZ");
+		}
+	}
 
 	@Override
 	public byte[] transform(String name, String transformedName, byte[] basicClass) {
-		byte[][] reference = new byte[][] {basicClass};
+		this.currentBytes = basicClass;
 
-		checkDevEnvironment();
-
-		if (startBlockCollection(reference)) {
-			redirectAsyncBlocksCalls(reference);
+		if (this.startBlockCollection()) {
+			this.redirectAsyncBlocksCalls();
 		}
 
-		return reference[0];
+		byte[] classBytes = this.currentBytes;
+		this.currentBytes = null;
+
+		return classBytes;
 	}
 
-	static void redirectAsyncBlocksCalls(byte[][] basicClass) {
-		ClassReader reader = new ClassReader(basicClass[0]);
+	private void redirectAsyncBlocksCalls() {
+		ClassReader reader = new ClassReader(this.currentBytes);
 		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 
 		ClassNode classNode = new ClassNode();
@@ -68,21 +88,17 @@ public class BlockTransformer implements IClassTransformer {
 					FieldInsnNode m = (FieldInsnNode) insn;
 
 					if (classNode.name.equals(m.owner) && FIELDS.containsKey(m.name)) {
-						String fieldCanon = FIELDS.get(m.name);
+						String fieldCanon = FIELDS.get(FMLDeobfuscatingRemapper.INSTANCE.mapFieldName(m.owner, m.name, m.desc));
 
 						String name;
 						String desc;
 
 						if (opcode == GETFIELD) {
 							name = "get" + getField(fieldCanon);
-							desc = KronosTransformer.IN_DEV
-								? "(Lnet/minecraft/block/Block;)D"
-								: "(Laqz;)D";
+							desc = "(Lnet/minecraft/block/Block;)D";
 						} else {
 							name = "set" + getField(fieldCanon);
-							desc = KronosTransformer.IN_DEV
-								? "(Lnet/minecraft/block/Block;D)V"
-								: "(Laqz;D)V";
+							desc = "(Lnet/minecraft/block/Block;D)V";
 						}
 
 						node.instructions.set(m, new MethodInsnNode(INVOKESTATIC, KronosTransformer.ASYNC_BLOCK_HOOK, name, desc));
@@ -94,7 +110,7 @@ public class BlockTransformer implements IClassTransformer {
 		}
 
 		classNode.accept(writer);
-		basicClass[0] = writer.toByteArray();
+		this.currentBytes = writer.toByteArray();
 	}
 
 	public static boolean isField(String name) {
@@ -105,7 +121,6 @@ public class BlockTransformer implements IClassTransformer {
 			case "maxX":
 			case "maxY":
 			case "maxZ": return true;
-
 			default:
 				return false;
 		}
@@ -138,24 +153,27 @@ public class BlockTransformer implements IClassTransformer {
 
 		return writer.toByteArray();
 	}
+
 	private static final Double NULL_DOUBLE = (double) 0;
 
 	private static void addField(ClassNode classNode, String name) {
 		classNode.visitField(Opcodes.ACC_PUBLIC, name, "D", null, NULL_DOUBLE);
 	}
 
-	static boolean startBlockCollection(byte[][] basicClass) {
+	private boolean startBlockCollection() {
+		String blockClass = "net/minecraft/block/Block";
+
 		if (BLOCK_TYPES == null) {
 			BLOCK_TYPES = new HashSet<>();
-			BLOCK_TYPES.add(IN_DEV ? "net/minecraft/block/Block" : "aqz");
+			BLOCK_TYPES.add(blockClass);
 		}
 
-		ClassReader reader = new ClassReader(basicClass[0]);
+		ClassReader reader = new ClassReader(this.currentBytes);
 		ClassNode classNode = new ClassNode();
 		reader.accept(classNode, 0);
 
-		if (classNode.name.equals(IN_DEV ? "net/minecraft/block/Block" : "aqz")){
-			basicClass[0] = setupAsyncFields(classNode);
+		if (classNode.name.equals(blockClass)) {
+			this.currentBytes = setupAsyncFields(classNode);
 		}
 
 		if (BLOCK_TYPES.contains(classNode.superName)) {
@@ -164,46 +182,5 @@ public class BlockTransformer implements IClassTransformer {
 		}
 
 		return false;
-	}
-
-	static boolean CHECKED_FOR_DEV;
-	static boolean IN_DEV;
-
-	static void checkDevEnvironment() {
-		if (CHECKED_FOR_DEV) {
-			return;
-		}
-
-		CHECKED_FOR_DEV = true;
-		Object deObf = Launch.blackboard.get("fml.deobfuscatedEnvironment");
-
-		IN_DEV = deObf != null && (Boolean) deObf;
-		FIELDS = new HashMap<>();
-		SOURCE_TO_RUNTIME = new HashMap<>();
-
-		if (!IN_DEV) {
-			FIELDS.put(MINX, "minX");
-			FIELDS.put(MINY, "minY");
-			FIELDS.put(MINZ, "minZ");
-
-			FIELDS.put(MAXY, "maxX");
-			FIELDS.put(MAXZ, "maxY");
-			FIELDS.put(MAXX, "maxZ");
-
-			FIELDS.put(MINX_SRG, "minX");
-			FIELDS.put(MINY_SRG, "minY");
-			FIELDS.put(MINZ_SRG, "minZ");
-
-			FIELDS.put(MAXY_SRG, "maxX");
-			FIELDS.put(MAXZ_SRG, "maxY");
-			FIELDS.put(MAXX_SRG, "maxZ");
-		} else {
-			FIELDS.put("minX", "minX");
-			FIELDS.put("minY", "minY");
-			FIELDS.put("minZ", "minZ");
-			FIELDS.put("maxX", "maxX");
-			FIELDS.put("maxY", "maxY");
-			FIELDS.put("maxZ", "maxZ");
-		}
 	}
 }

@@ -32,20 +32,13 @@ public class FlatLightPipeline implements LightPipeline {
 
     @Override
     public void calculate(Block block, Quad quad, Vector3i pos, QuadLightData out, int side, boolean shade) {
-        int lightmap;
-
 		this.lightCache.setCurrentBlock(block);
 
-        // To match vanilla behavior, use the cull face if it exists/is available
-        if (side != MeshDirection.GENERIC) {
-            lightmap = getOffsetLightmap(pos, side);
-			if (shade) {
-				Arrays.fill(out.br, VoxelMesher.SIDE_LIGHT_MULTIPLIER[side]);
-			}
-        } else {
-			lightmap = getEmissiveLightmap(this.lightCache.get(pos));
-			Arrays.fill(out.br, 1.0F); // change by an approx.
-        }
+		int lightmap = getOffsetLightmap(pos, side);
+
+		if (shade && side != MeshDirection.GENERIC) {
+			Arrays.fill(out.br, VoxelMesher.SIDE_LIGHT_MULTIPLIER[side]);
+		}
 
         Arrays.fill(out.lm, lightmap);
     }
@@ -62,7 +55,7 @@ public class FlatLightPipeline implements LightPipeline {
 
         // Check emissivity of the origin state
         if (unpackEM(word)) {
-            return MathExt.getLightmapCoord(15, 15);
+            return unpackSBL(word);
         }
 
         // Use light values from the offset pos, but luminance from the origin pos

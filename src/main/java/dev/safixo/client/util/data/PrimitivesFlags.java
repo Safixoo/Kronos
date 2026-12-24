@@ -1,5 +1,6 @@
 package dev.safixo.client.util.data;
 
+import dev.safixo.KronosCoreMod;
 import dev.safixo.client.render.pipelines.terrain.meshing.model.ModelColorizer;
 import dev.safixo.client.render.pipelines.terrain.region.RegionConstants;
 import dev.safixo.client.util.MathExt;
@@ -7,7 +8,6 @@ import dev.safixo.core.hooks.AsyncBlockHook;
 import net.minecraft.block.*;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.world.ColorizerFoliage;
 import net.minecraft.world.ColorizerGrass;
 import net.minecraft.world.IBlockAccess;
@@ -22,9 +22,7 @@ import java.util.Arrays;
  * dynamic dispatch when possible, and probably helps to make reads more coherent in memory.
  */
 public class PrimitivesFlags {
-	public static boolean DEV_ENVIRONMENT;
-	public static boolean DETECTED = false;
-
+	public static boolean PROCESSED = false;
 	public static final Material[] MATERIAL = new Material[4096];
 
 	public static final byte[] COLOR_MODULATOR = new byte[4096];
@@ -128,7 +126,7 @@ public class PrimitivesFlags {
 		}
 
 		Method tileEntityState;
-		String hasTileEntity = DEV_ENVIRONMENT ? "hasTileEntity" : "func_71887_s";
+		String hasTileEntity = KronosCoreMod.IN_DEV ? "hasTileEntity" : "hasTileEntity";
 
 		try {
 			tileEntityState = block.getClass().getMethod(hasTileEntity, int.class);
@@ -154,7 +152,7 @@ public class PrimitivesFlags {
 		}
 
 		Method ambientValueGetter;
-		String getAmbientOcclusionLightValue = DEV_ENVIRONMENT ? "getAmbientOcclusionLightValue" : "func_71888_h";
+		String getAmbientOcclusionLightValue = KronosCoreMod.IN_DEV ? "getAmbientOcclusionLightValue" : "func_71888_h";
 
 		try {
 			ambientValueGetter = block.getClass().getMethod(getAmbientOcclusionLightValue, IBlockAccess.class, int.class, int.class, int.class);
@@ -173,7 +171,7 @@ public class PrimitivesFlags {
 		}
 
 		Method sideCull;
-		String shouldSideBeRendered = DEV_ENVIRONMENT ? "shouldSideBeRendered" : "func_71877_c";
+		String shouldSideBeRendered = KronosCoreMod.IN_DEV ? "shouldSideBeRendered" : "func_71877_c";
 
 		try {
 			sideCull = block.getClass().getMethod(shouldSideBeRendered, IBlockAccess.class, int.class, int.class, int.class, int.class);
@@ -185,7 +183,7 @@ public class PrimitivesFlags {
 		BLOCK_FLAGS[id] |= (byte) (sideCull.getDeclaringClass() == Block.class || sideCull.getDeclaringClass() == BlockLeavesBase.class ? DEFAULT_CULL_BIT : 0);
 
 		Method colorized;
-		String colorMultiplier = DEV_ENVIRONMENT ? "colorMultiplier" : "func_71920_b";
+		String colorMultiplier = KronosCoreMod.IN_DEV ? "colorMultiplier" : "func_71920_b";
 
 		try {
 			colorized = block.getClass().getMethod(colorMultiplier, IBlockAccess.class, int.class, int.class, int.class);
@@ -208,9 +206,10 @@ public class PrimitivesFlags {
 		AsyncBlockHook.setupAsyncBounds(block);
 	}
 
-	// Minecraft instead of changing leaves properties changes a bool for shouldSideBeRendered of
-	// the leaves block, but because I don't use that method of culling for leaves and is safe to
-	// change my properties of blocks cause they only reflect in rendering, I simply do that.
+	// Minecraft instead of changing BlockLeaves solid properties when graphics changes, which wouldn't
+	// be wise as that changes much more behavior than only rendering, it modifies a bool inside BlockLeaves
+	// for usage in their own shouldSideBeRendered, instead here as the array of block flags are only
+	// for rendering we avoid having a specialized culling function for BlockLeaves
 	public static void checkLeavesSolid() {
 		boolean fastGraphics = !Minecraft.getMinecraft().gameSettings.fancyGraphics;
 
@@ -226,23 +225,12 @@ public class PrimitivesFlags {
 	}
 
 	public static void processDevInfo() {
-		if (PrimitivesFlags.DETECTED) {
+		if (PrimitivesFlags.PROCESSED) {
 			return;
 		}
 
-		try {
-			RenderGlobal.class.getDeclaredMethod("renderStars");
-			PrimitivesFlags.DEV_ENVIRONMENT = true;
-		} catch (NoSuchMethodException e) {
-			PrimitivesFlags.DEV_ENVIRONMENT = false;
-		}
-
 		PrimitivesFlags.computeAllInfo();
-		PrimitivesFlags.DETECTED = true;
-	}
-
-	public static int getFullBlockBit(int blockId) {
-		return BLOCK_FLAGS[blockId] & FULL_BLOCK_BIT;
+		PrimitivesFlags.PROCESSED = true;
 	}
 
 	public static boolean isFullBlock(int blockId) {

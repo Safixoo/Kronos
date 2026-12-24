@@ -21,6 +21,8 @@ public class DefaultVertexFormats {
 	public static final GlVertexAttribute LIGHTMAP = new GlVertexAttribute(1, false, GlVertexAttribute.Type.UBYTE, GlVertexAttributeType.INTEGER);
 	public static final GlVertexAttribute NORMAL = new GlVertexAttribute(3, false, GlVertexAttribute.Type.BYTE, GlVertexAttributeType.FLOAT);
 
+	public static final GlVertexAttribute CLOUD_VERTEX = new GlVertexAttribute(2, false, GlVertexAttribute.Type.UINT, GlVertexAttributeType.INTEGER);
+
 	public static final TerrainFormat TERRAIN_FORMAT = new TerrainFormat(
 		new ImmutableList.Builder<GlVertexAttribute>()
 			.add(POSITION_2UI)
@@ -39,8 +41,7 @@ public class DefaultVertexFormats {
 
 	public static final GlVertexFormat CLOUD_FORMAT = new CloudFormat(
 		new ImmutableList.Builder<GlVertexAttribute>()
-			.add(POSITION_3B)
-			.add(COLOR_RGB)
+			.add(CLOUD_VERTEX)
 			.build()
 	);
 

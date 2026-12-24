@@ -19,12 +19,9 @@ import dev.safixo.client.util.MeshDirection;
 import dev.safixo.client.util.data.CameraData;
 import dev.safixo.client.render.vertex.VertexWriter;
 import dev.safixo.client.render.vertex.writers.TerrainFormat;
-import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
-import org.lwjgl.opengl.GL32;
 
 import java.nio.ByteBuffer;
-import java.util.Arrays;
 
 import static dev.safixo.client.render.pipelines.terrain.region.GlAllocator.*;
 import static dev.safixo.client.render.pipelines.terrain.region.RegionConstants.*;
@@ -351,17 +348,17 @@ public class RegionRender {
 		this.translucentReady = true;
 	}
 
-	public void updateTranslucency(IndexBufferWriter writer, CameraData camera) {
+	public void updateTranslucency(IndexBufferWriter writer, CameraData camera, int[] eye) {
 		if (this.sectionsTrees == null) {
 			return;
 		}
 
 		// The tree planes are saved in region local position, so the camera position should be relative
 		// to the current region.
-		int[] eye = BSPReader.getPlayerEye(
-			(float) (camera.cameraXD() - (this.regionX << BLOCK_SHIFT_X)),
-			(float) (camera.cameraYD() - (this.regionY << BLOCK_SHIFT_Y)),
-			(float) (camera.cameraZD() - (this.regionZ << BLOCK_SHIFT_Z))
+		BSPReader.fillPlayerEye(eye,
+			(float) (camera.cameraX() - (this.regionX << BLOCK_SHIFT_X)),
+			(float) (camera.cameraY() - (this.regionY << BLOCK_SHIFT_Y)),
+			(float) (camera.cameraZ() - (this.regionZ << BLOCK_SHIFT_Z))
 		);
 
 		for (int i = 0; i < this.getRenderIndex(); i++) {
@@ -404,12 +401,14 @@ public class RegionRender {
 
 		writer.restart();
 
+		int[] eye = new int[3];
+
 		// The tree planes are saved in region local position, so the camera position should be relative
 		// to the current region.
-		int[] eye = BSPReader.getPlayerEye(
-			(float) (camera.cameraXD() - (this.regionX << BLOCK_SHIFT_X)),
-			(float) (camera.cameraYD() - (this.regionY << BLOCK_SHIFT_Y)),
-			(float) (camera.cameraZD() - (this.regionZ << BLOCK_SHIFT_Z))
+		BSPReader.fillPlayerEye(eye,
+			(float) (camera.cameraX() - (this.regionX << BLOCK_SHIFT_X)),
+			(float) (camera.cameraY() - (this.regionY << BLOCK_SHIFT_Y)),
+			(float) (camera.cameraZ() - (this.regionZ << BLOCK_SHIFT_Z))
 		);
 
 		int sortType = tree.traverseBackFront(eye, writer);

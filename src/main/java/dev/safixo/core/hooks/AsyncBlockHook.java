@@ -1,5 +1,6 @@
 package dev.safixo.core.hooks;
 
+import dev.safixo.KronosCoreMod;
 import dev.safixo.client.util.memory.UnsafeUtil;
 import dev.safixo.core.BlockTransformer;
 import dev.safixo.core.KronosTransformer;
@@ -12,8 +13,6 @@ import org.objectweb.asm.tree.*;
 
 import java.lang.reflect.Field;
 
-
-// To handle async meshing, some fields from the Block class are
 public class AsyncBlockHook {
 	private static Thread MESHING_THREAD;
 	private static final long minX, minXMT;
@@ -25,13 +24,13 @@ public class AsyncBlockHook {
 
 	static {
 		try {
-			Field minXF = Block.class.getDeclaredField(KronosTransformer.IN_DEV ? "minX" : BlockTransformer.MINX_SRG);
-			Field minYF = Block.class.getDeclaredField(KronosTransformer.IN_DEV ? "minY" : BlockTransformer.MINY_SRG);
-			Field minZF = Block.class.getDeclaredField(KronosTransformer.IN_DEV ? "minZ" : BlockTransformer.MINZ_SRG);
+			Field minXF = Block.class.getDeclaredField(KronosCoreMod.IN_DEV ? "minX" : BlockTransformer.MINX_SRG);
+			Field minYF = Block.class.getDeclaredField(KronosCoreMod.IN_DEV ? "minY" : BlockTransformer.MINY_SRG);
+			Field minZF = Block.class.getDeclaredField(KronosCoreMod.IN_DEV ? "minZ" : BlockTransformer.MINZ_SRG);
 
-			Field maxXF = Block.class.getDeclaredField(KronosTransformer.IN_DEV ? "maxX" : BlockTransformer.MAXX_SRG);
-			Field maxYF = Block.class.getDeclaredField(KronosTransformer.IN_DEV ? "maxY" : BlockTransformer.MAXY_SRG);
-			Field maxZF = Block.class.getDeclaredField(KronosTransformer.IN_DEV ? "maxZ" : BlockTransformer.MAXZ_SRG);
+			Field maxXF = Block.class.getDeclaredField(KronosCoreMod.IN_DEV ? "maxX" : BlockTransformer.MAXX_SRG);
+			Field maxYF = Block.class.getDeclaredField(KronosCoreMod.IN_DEV ? "maxY" : BlockTransformer.MAXY_SRG);
+			Field maxZF = Block.class.getDeclaredField(KronosCoreMod.IN_DEV ? "maxZ" : BlockTransformer.MAXZ_SRG);
 
 			Field minXFMT = Block.class.getDeclaredField("minXMT");
 			Field minYFMT = Block.class.getDeclaredField("minYMT");

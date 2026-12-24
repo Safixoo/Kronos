@@ -12,14 +12,13 @@ public abstract class GlVertexFormat implements IQuadReceiver {
 	public GlVertexFormat(ImmutableList<GlVertexAttribute> vertexProperties) {
 		int stride = 0;
 
-		for (int i = 0; i < vertexProperties.size(); i++) {
-			GlVertexAttribute vertexProperty = vertexProperties.get(i);
+		for (GlVertexAttribute vertexProperty : vertexProperties) {
 			stride += vertexProperty.getTotalSize();
-		}
 
-		// align to 4-bytes.
-		if ((stride & 3) > 0) {
-			stride += 4 - (stride & 3);
+			// align to 4-bytes.
+			if ((stride & 3) > 0) {
+				stride += 4 - (stride & 3);
+			}
 		}
 
 		this.stride = stride;
@@ -33,6 +32,11 @@ public abstract class GlVertexFormat implements IQuadReceiver {
 		for (GlVertexAttribute vertexProperty : this.vertexProperties) {
 			vertexProperty.setupAttribute(index++, this.stride, offset);
 			offset += vertexProperty.getTotalSize();
+
+			// align to 4-bytes.
+			if ((offset & 3) > 0) {
+				offset += 4 - (offset & 3);
+			}
 		}
 	}
 

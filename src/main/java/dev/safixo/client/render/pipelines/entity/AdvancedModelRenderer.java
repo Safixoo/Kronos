@@ -17,10 +17,7 @@ import org.lwjgl.opengl.*;
 
 import java.nio.FloatBuffer;
 
-@SuppressWarnings("unused")
 public class AdvancedModelRenderer {
-	private static final long PTR_BUFFER = NativeBuffer.nmemAlloc(16 * 4);
-	private static final FloatBuffer BUFFER = NativeBuffer.wrap(PTR_BUFFER).asFloatBuffer();
 	private static final Matrix4f MATRIX = new Matrix4f();
 
 	private static final FloatBuffer TEMP_BUFFER = NativeBuffer.memAllocFloat(16);
@@ -133,16 +130,15 @@ public class AdvancedModelRenderer {
 		int vertices = displayList & 0xFFFF;
 		int offset = displayList >>> 16;
 
-
 		boolean rotY = model.rotateAngleY != 0.0F;
 		boolean rotX = model.rotateAngleX != 0.0F;
 		boolean rotZ = model.rotateAngleZ != 0.0F;
 
-		if (!rotX && !rotY && !rotZ) {
-			boolean notNullTranslation = offX != 0 || offY != 0 || offZ != 0;
+		boolean notNullTranslation = offX != 0 || offY != 0 || offZ != 0;
 
+		if (!rotX && !rotY && !rotZ) {
 			if (notNullTranslation) {
-				GL11.glTranslatef(offX, offY, offZ);
+				GlMatrixTracker.glRawTranslatef(offX, offY, offZ);
 			}
 
 			GL30.glBindVertexArray(VERTEX_ARRAY_FPP.getHandle());
@@ -155,7 +151,7 @@ public class AdvancedModelRenderer {
 			}
 
 			if (notNullTranslation) {
-				GL11.glTranslatef(-offX, -offY, -offZ);
+				GlMatrixTracker.glRawTranslatef(-offX, -offY, -offZ);
 			}
 		} else {
 			Matrix4f modelView = MATRIX.identity();
@@ -174,9 +170,8 @@ public class AdvancedModelRenderer {
 					modelView.rotateZ(model.rotateAngleZ);
 				}
 			}
-			GL11.glPushMatrix();
-
-			GL11.glMultMatrix(modelView.get(TEMP_BUFFER));
+			GlMatrixTracker.glRawPushMatrix();
+			GlMatrixTracker.glRawMultMatrix(modelView.get(TEMP_BUFFER));
 
 			GL30.glBindVertexArray(VERTEX_ARRAY_FPP.getHandle());
 			GL11.glDrawArrays(GL11.GL_QUADS, offset, vertices);
@@ -187,7 +182,7 @@ public class AdvancedModelRenderer {
 				}
 			}
 
-			GL11.glPopMatrix();
+			GlMatrixTracker.glRawPopMatrix();
 		}
 	}
 

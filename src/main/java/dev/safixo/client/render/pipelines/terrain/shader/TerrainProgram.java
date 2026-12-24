@@ -1,5 +1,6 @@
 package dev.safixo.client.render.pipelines.terrain.shader;
 
+import dev.safixo.KronosCoreMod;
 import dev.safixo.client.render.gfx.shader.GlProgram;
 import dev.safixo.client.render.gfx.state.GlFogTracker;
 import dev.safixo.client.util.data.PrimitivesFlags;
@@ -20,19 +21,15 @@ public class TerrainProgram extends GlProgram {
 	private int u_ProjModelViewMat;
 	public int u_FogColor;
 
-	private final int atlasSampler;
+	private static final FloatBuffer MATRIX = NativeBuffer.memAllocFloat(16);
 
 	public TerrainProgram() {
 		super("terrain/terrain_vertex.glsl", "terrain/terrain_fragment.glsl");
 
-		if (PrimitivesFlags.DEV_ENVIRONMENT) {
+		if (KronosCoreMod.IN_DEV) {
 			GuiNewChat chat = Minecraft.getMinecraft().ingameGUI.getChatGUI();
 			chat.printChatMessage("Terrain shaders reloaded!");
 		}
-
-		this.atlasSampler = GL33.glGenSamplers();
-		GL33.glSamplerParameteri(this.atlasSampler, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-		GL33.glSamplerParameteri(this.atlasSampler, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST_MIPMAP_NEAREST);
 
 		this.useProgram();
 		GL20.glUniform1i(this.u_TexId, 0);
@@ -43,12 +40,10 @@ public class TerrainProgram extends GlProgram {
 	@Override
 	public void useProgram() {
 		super.useProgram();
-		GL33.glBindSampler(0, this.atlasSampler);
 	}
 
 	@Override
 	public void disableProgram() {
-		GL33.glBindSampler(0, 0);
 		super.disableProgram();
 	}
 
@@ -63,10 +58,8 @@ public class TerrainProgram extends GlProgram {
 		this.u_ProjModelViewMat = GL20.glGetUniformLocation(this.getHandle(), "u_ProjModelViewMat");
 	}
 
-	private static final FloatBuffer MATRIX = NativeBuffer.memAllocFloat(16);
-
 	public void setupUniforms(boolean noFog) {
-		Matrix4f projMvp = FrustumCuller.projectionMatrix.mul(FrustumCuller.modelViewMatrix, new Matrix4f());
+		Matrix4f projMvp = new Matrix4f(FrustumCuller.ProjModelViewMatrix);
 
 		GL20.glUniformMatrix4(this.u_ProjModelViewMat, false, projMvp.scale((float) (1.0 / TerrainFormat.SCALE)).get(MATRIX));
 		GL20.glUniform3f(this.u_FogColor, GlFogTracker.FOG_COLOR_R, GlFogTracker.FOG_COLOR_G, GlFogTracker.FOG_COLOR_B);

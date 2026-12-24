@@ -37,7 +37,7 @@ import java.util.List;
 public class MesherManager {
 	private static final long MAX_TIME = (long) (1E+9D / 240);
 
-	private final VertexWriter[] writers = new VertexWriter[MeshDirection.COUNT + 1];
+	private final VertexWriter[] writers;
 
 	private final ModelColorizer colorizer = new ModelColorizer();
 	private final VoxelMesher voxelMesher = new VoxelMesher(this.colorizer);
@@ -68,6 +68,8 @@ public class MesherManager {
 	private int currentTaskId;
 
 	public MesherManager() {
+		this.writers = new VertexWriter[MeshDirection.COUNT + 1];
+
 		for (int i = 0; i < this.writers.length; i++) {
 			this.writers[i] = new VertexWriter(512);
 			this.writers[i].reset();

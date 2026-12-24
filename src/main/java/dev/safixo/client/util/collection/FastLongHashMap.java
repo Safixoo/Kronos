@@ -92,9 +92,8 @@ public class FastLongHashMap<T> implements Iterable<T> {
 	}
 
 	public T remove(long key) {
-		if (this.lastKey == key) {
-			this.lastKey = NULL;
-		}
+		this.lastKey = NULL;
+		this.lastObject = null;
 
 		int mask = this.mask;
 		long[] keys = this.keys;
@@ -138,9 +137,8 @@ public class FastLongHashMap<T> implements Iterable<T> {
 		int size = this.size;
 		int newCount = this.count + 1;
 
-		if (this.lastKey == key) {
-			this.lastKey = NULL;
-		}
+		this.lastKey = NULL;
+		this.lastObject = null;
 
 		if (newCount >= (size * 3) >> 2) { // 0.75f load factor
 			this.resize(size * 2);
@@ -250,10 +248,23 @@ public class FastLongHashMap<T> implements Iterable<T> {
 		this.count = 0;
 		this.lastKey = NULL;
 		this.lastObject = null;
+		this.mapIterator = null;
 	}
 
 	public T[] toArray(Class<T> arrayClass) {
 		T[] values = (T[]) Array.newInstance(arrayClass, this.count);
+		int index = 0;
+
+		for (T value : this.values) {
+			if (value != null) {
+				values[index++] = value;
+			}
+		}
+
+		return values;
+	}
+
+	public T[] toArray(T[] values) {
 		int index = 0;
 
 		for (T value : this.values) {

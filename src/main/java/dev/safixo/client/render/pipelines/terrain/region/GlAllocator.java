@@ -3,9 +3,6 @@ package dev.safixo.client.render.pipelines.terrain.region;
 import dev.safixo.client.render.gfx.buffer.GlBuffer;
 import dev.safixo.client.render.gfx.buffer.GlVertexBuffer;
 import dev.safixo.client.render.gfx.util.GlBufferUtil;
-import dev.safixo.client.render.pipelines.terrain.WorldManager;
-import dev.safixo.client.render.pipelines.terrain.sorting.IndexBufferWriter;
-import dev.safixo.client.render.vertex.writers.TerrainFormat;
 import dev.safixo.client.util.memory.UnsafeUtil;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -45,6 +42,10 @@ public class GlAllocator<T extends GlBuffer> {
 		this.capacity = size;
 	}
 
+	public GlAllocator(T buffer, int size, boolean useMinAlloc) {
+		this(buffer, null, size, useMinAlloc);
+	}
+
 	private long getAmplification(long minSize) {
 		return Math.max(minSize + MIN_INCREMENT, Math.min(this.capacity + MAX_INCREMENT, this.capacity << 1));
 	}
@@ -62,21 +63,17 @@ public class GlAllocator<T extends GlBuffer> {
 	}
 
 	private void resize(long minSize) {
-		if (this.spareBuffer == null) {
-			return;
-		}
-
 		long newSize = getAmplification(minSize);
 
 		// If there's a possibility of avoiding using a temp-buffer for the geometry
 		// it's preferable.
-		if (newSize > this.spareBuffer.getCapacity() && minSize <= this.spareBuffer.getCapacity()) {
+		if (this.spareBuffer != null && newSize > this.spareBuffer.getCapacity() && minSize <= this.spareBuffer.getCapacity()) {
 			newSize = this.spareBuffer.getCapacity();
 		}
 
 		T regionBuffer = this.allocatedBuffer;
 
-		if (newSize > this.spareBuffer.getCapacity()) {
+		if (this.spareBuffer == null || newSize > this.spareBuffer.getCapacity()) {
 			// Allocate a temporal buffer to hold region memory.
 			GlBuffer spareBuffer = new GlVertexBuffer((int) this.offset, GL15.GL_STATIC_COPY);
 

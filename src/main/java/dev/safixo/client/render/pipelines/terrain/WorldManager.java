@@ -155,17 +155,15 @@ public class WorldManager {
 		return this.graphUpdated;
 	}
 
-	public void update(WorldClient world, int renderDistance, double cameraX, double cameraY, double cameraZ, boolean worldChanged, float partialTick) {
-		CameraData camera = new CameraData(cameraX, cameraY, cameraZ, renderDistance);
-
+	public void update(CameraData camera, WorldClient world, boolean worldChanged, float partialTick) {
 		boolean shouldUpdateGraph = !camera.equals(this.camera) || this.terrainDirty;
 		this.camera = camera;
 
 		FrustumCuller.addFractToCamera(this.camera.fractX, this.camera.fractY, this.camera.fractZ);
 		Profiler profiler = Minecraft.getMinecraft().mcProfiler;
 
-		if (this.worldObj != world || this.renderDistance != renderDistance || worldChanged) {
-			this.renderDistance = renderDistance;
+		if (this.worldObj != world || this.renderDistance != camera.renderDistance || worldChanged) {
+			this.renderDistance = camera.renderDistance;
 			this.worldObj = world;
 			worldChanged = true;
 		}
@@ -200,7 +198,7 @@ public class WorldManager {
 		// section/state update we can conserve the last terrain state.
 		this.terrainDirty = false;
 
-		this.regionManager.update(profiler, this.sectionSet, this.camera, renderDistance, worldChanged);
+		this.regionManager.update(profiler, this.sectionSet, this.camera, camera.renderDistance, worldChanged);
 		this.mesherManager.queueRebuilds(profiler, this.graphCuller.getCullerQueue(), this, partialTick);
 
 		profiler.endStartSection("translucency");

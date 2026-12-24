@@ -8,12 +8,14 @@ import org.joml.Matrix4f;
 
 @SuppressWarnings("unused")
 public class FrustumHook {
+	private static final Matrix4f PROJ_MATRIX = new Matrix4f();
+	private static final Matrix4f MODEL_VIEW_MATRIX = new Matrix4f();
+
 	public static void init(ClippingHelperImpl clipper) {
-		FrustumCuller.projectionMatrix.set(GlMatrixTracker.PROJECTION_STACK.top());
-		FrustumCuller.modelViewMatrix.set(GlMatrixTracker.MODEL_VIEW_STACK.top());
+		PROJ_MATRIX.set(GlMatrixTracker.PROJECTION_STACK.top());
+		MODEL_VIEW_MATRIX.set(GlMatrixTracker.MODEL_VIEW_STACK.top());
 
-		Matrix4f mvp = FrustumCuller.projectionMatrix.mul(FrustumCuller.modelViewMatrix, new Matrix4f());
-
+		Matrix4f mvp = PROJ_MATRIX.mul(MODEL_VIEW_MATRIX, FrustumCuller.ProjModelViewMatrix);
 		FrustumCuller.processMatrices(mvp);
 	}
 

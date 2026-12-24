@@ -137,7 +137,13 @@ public class RegionManager {
 		int regionY = (sectionY >> (RegionConstants.BLOCK_SHIFT_Y - 4));
 		int regionZ = (sectionZ >> (RegionConstants.BLOCK_SHIFT_Z - 4)) + this.addRegionZ;
 
-		return this.indexedRegions[regionX + (regionY * this.factorY) + (regionZ * this.factorZ)];
+		int index = regionX + (regionY * this.factorY) + (regionZ * this.factorZ);
+
+		if (index < 0 || index >= this.indexedRegions.length) {
+			return null;
+		}
+
+		return this.indexedRegions[index];
 	}
 
 	public void clear() {
@@ -166,7 +172,7 @@ public class RegionManager {
 			return null;
 		}
 
-		RegionRender[] regions = this.regionMap.toArray(RegionRender.class);
+		RegionRender[] regions = this.regionMap.toArray(new RegionRender[this.regionMap.getSize()]);
 		int[] distances = new int[regions.length];
 		int maxRegionDistance = Integer.MIN_VALUE;
 
@@ -229,12 +235,14 @@ public class RegionManager {
 			this.indexBufferWriter = new IndexBufferWriter();
 		}
 
+		int[] eye = new int[3];
+
 		for (RegionRender region : this.regionMap) {
 			if (region.getRenderIndex() == 0) {
 				continue;
 			}
 
-			region.updateTranslucency(this.indexBufferWriter, camera);
+			region.updateTranslucency(this.indexBufferWriter, camera, eye);
 		}
 	}
 
